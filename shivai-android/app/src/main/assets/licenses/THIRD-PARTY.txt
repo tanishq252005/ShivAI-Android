@@ -1,0 +1,5 @@
+ShivAi bundles these open source components:
+Vosk Android 0.3.75, Apache License 2.0, https://github.com/alphacep/vosk-api
+Vosk small Indian English 0.4, Hindi 0.22, and speaker 0.4 model archives, Apache License 2.0, https://alphacephei.com/vosk/models
+Java Native Access 5.18.1, licensed under LGPL 2.1 or Apache License 2.0, https://github.com/java-native-access/jna
+Original model archives (including any included notices) are kept intact.
