@@ -8,6 +8,7 @@ public class NoteEngineTest {
   check(a!=null,"task selected");check(a.timing,"deadline detected");check(!a.text.toLowerCase().startsWith("um"),"filler removed");
   check(n.note(2,0,"hello how are you")==null,"chatter omitted");
   check(n.note(3,0,"my name is tanishq")==null,"introduction omitted from notes");
+  check(n.notesForLine(3,0,"Hello, my name is Riya. I will send the testing report tomorrow.").size()>=1,"intro retains subsequent key point");
   check(n.note(4,0,"कृपया कल रिपोर्ट भेज देना")!=null,"Hindi task");
   check(n.note(5,0,"we decided to use a different theme")!=null,"decision selected");
   check(n.note(6,0,"the client reported a microphone issue")!=null,"fact selected");

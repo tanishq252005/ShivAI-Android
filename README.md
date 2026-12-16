@@ -1,39 +1,32 @@
-# ShivAi Android v0.2 — offline test build
+# ShivAi Android v0.3 — offline conversation memory
 
-Native Android prototype for consent-based conversation transcription and selected key points. Uses the same package ID and test signing key as the original ChatGPT-created v0.1 APK, so installing over that build should retain names and conversations. Different signing keys are incompatible; don't uninstall a build containing important data without first preserving it.
+Android test build for consent-based conversation transcription, provisional speaker names and key points. No internet permission, accounts or paid AI API calls.
 
 ## What's new
-- High-similarity voice matches now display the possible name directly beside the words and notes, clearly marked **unconfirmed**. Medium-confidence matches are shown as suggestions. The user can confirm or correct each speaker. Older saved suggestions are also displayed as tentative names.
-- Register up to five samples per person (one initial sample plus the four latest additional samples). Similarity matching checks the saved samples for each distinct person. Existing profiles are retained by the SQLite migration.
-- **Key points** is the default memory view. **Full transcript** preserves all recognized words for review.
-- A separate local machine-learning note classifier (multiclass logistic regression using word and pair-of-words features) selects relevant utterances and labels possible tasks, decisions or key points. It also detects timing mentions and removes selected verbal fillers without rewriting facts. It is trained on 178 authored synthetic English, Hindi and Romanized Hindi examples. The classifier weighs about 65 KB, is shipped in the APK and requires no AI API. This is a limited **extractive** note model, not a generative LLM; it may omit important items or misclassify statements. It does not fix recognition errors or translate between languages.
-- Search includes tentative names as well as confirmed speakers and recognized text.
+- **Accurate offline** transcription uses the multilingual Whisper Base Q5 model via whisper.cpp. The fast Vosk option remains available for budget phones. Choose the mode and Hindi/English before recording. Accurate mode refines speech **after you stop recording**; processing may take time. Vosk handles the initial speech boundaries and experimental speaker features, then is released before Whisper loads. If Whisper fails, the app retains available Vosk transcription and labels the conversation Vosk or mixed, rather than pretending it used Whisper.
+- When someone says "My name is Riya" or "मेरा नाम राहुल है", the app detects the explicitly stated name from recognized speech. With separate permission for acoustic matching, it can provisionally associate other speech in the same conversation with that name using session-only voice similarity. A known voice suggestion does not override a direct self-introduction. Names remain unconfirmed and editable; introductions do not automatically register permanent voice profiles. Speaker association may fail with short speech, unrecognized names, background noise or overlap.
+- Key points are selected from individual recognized sentences where punctuation is available. Full recognized speech remains separately accessible. This is an extractive classifier, not a generative model; it may omit or misclassify information.
+- Up to five voice samples per enrolled person. Existing SQLite v1/v2 records are migrated to v3. Memories display the actual speech engine used.
 
-## Install and test
-Android 6.0 (API 23)+; ARM32/ARM64 and x86/x86-64 included. Recommend at least 2 GB RAM and 500 MB free storage. Device compatibility/accuracy not guaranteed; no physical-device performance or microphone tests have been run. The APK is a privately signed testing build, not a Play Store release.
-1. Install the APK over the original v0.1 if it was signed by the same certificate. If Android reports a conflicting signature, do not uninstall the old app unless important conversation data has been preserved.
-2. Open People, register a consenting person's voice, and optionally add another natural 22-second sample in a different quiet setting. If the app cannot obtain enough frames, retry.
-3. Choose the conversation's language in Record. Consent to transcription and separately to experimental acoustic matching. Speak one at a time; pause between turns.
-4. Watch live selected notes. Stop; memory opens in the Key points tab. Tap Full transcript to inspect everything. Review/confirm the name by tapping the speaker review button.
-5. Test in airplane mode. Raw audio is not retained. No background recording. No internet permission.
+## Device testing
+Target Android 6.0+ (API 23), with ARM and x86 32/64-bit native build variants. Recommend **3 GB+ RAM and 800 MB+ free storage** in accurate mode; use fast mode on weaker devices. Compatibility is not guaranteed and Whisper accuracy/performance have not been benchmarked on phones. No physical-device test yet.
+1. Choose **Accurate offline — Whisper Base** and English (India) or Hindi (India).
+2. In People, register consenting people's voices; optionally add another sample.
+3. Record with consent for transcription and separately opt into acoustic matching. Pause for a couple of seconds between speakers.
+4. Have an unregistered speaker clearly state "Hello, my name is [name]." Then speak naturally for several seconds and pause. Later have that person speak again.
+5. Stop and wait until refinement completes. Check that the memory displays Whisper (or Vosk/mixed if fallback occurred). Review Key points and Full transcript. Confirm suggested names.
+6. Test with airplane mode. Accurate mode uses app-private temporary PCM files; deletes them after processing and clears leftover sessions on app startup. Transcripts and explicitly registered voice features stay in the private SQLite database; not independently encrypted. No background microphone recording. Deletion is available in the app.
 
-## Architecture
-- Speech recognition: Vosk Android 0.3.75, small Indian English 0.4 (36 MB) and Hindi 0.22 (42 MB).
-- Speaker matching: Vosk x-vector speaker 0.4 (13 MB), cosine similarity and conservative provisional thresholds. Not calibrated identity confidence; names are not treated as verified until manually confirmed.
-- Note model: local supervised classifier, Java inference, extractive selection. Train/export with `python tools/train_notes.py` (requires scikit-learn); the exported weights are already included.
-- Storage: SQLite v2 retains v1 data; app-private storage, not independently encrypted. Profiles and memories can be deleted.
-- All three original speech/speaker model archives are embedded. Only the selected language is loaded; the note model is small enough to use alongside speech recognition. No extra paid AI calls.
+Accuracy is not guaranteed, especially for unfamiliar names, code-switching, accents and overlapping speakers. Speaker similarity thresholds are provisional, not calibrated identity probabilities. Notes are not verified facts.
 
 ## Build
-Install Android Studio, SDK 35 and JDK 17. Open this project folder. Run `python tools/fetch_models.py` (Windows: `py tools/fetch_models.py`) once to place and verify all three original model archives. Use Android Studio's Build APK(s) or Gradle 8.13:
-```
-gradle :app:assembleDebug
-```
-A CI workflow is included. The delivered APK was built with AAPT2, D8, Eclipse compiler, the API 35 platform stub jar and Vosk/JNA AARs, then signed with the same testing certificate used for the earlier delivered v0.1. The private key is not included in source. Establish a protected release keystore before commercial distribution.
-Tests in tests/ exercise synthetic note, negation and speaker similarity examples; they do not demonstrate real-world accuracy or device compatibility.
+Android Studio, JDK 17, SDK 35, NDK 28.2.13676358, CMake 3.22.1 and Gradle 8.13.
+Run `python tools/fetch_models.py` first; it verifies Vosk model archives, Whisper Base Q5 model (~57 MiB) and whisper.cpp v1.7.6 source commit. Then run `gradle :app:assembleDebug`. CI downloads the model packs and runs Java unit tests before building. APK is in app/build/outputs/apk/debug/app-debug.apk. Models and upstream source are omitted from Git and re-fetched at build time.
+The APK contains all four downloaded recognition/speaker assets and the ~65 KB trained note classifier. A different debug-signing certificate may prevent updating over another APK. Do not uninstall before protecting important data. Commercial distribution needs a protected signing key, release policy and physical-device testing.
 
-## Third-party
-Original models: https://alphacephei.com/vosk/models
-Vosk Android: https://github.com/alphacep/vosk-api
-JNA: https://github.com/java-native-access/jna
-See app/src/main/assets/licenses. Original speech model binaries are omitted from source ZIP to keep it small, but bundled in the APK.
+## AI engines
+- Audio-to-text: Whisper Base multilingual 5-bit quantization (accurate mode), Vosk small Indian English and Hindi (fast/fallback).
+- Voice comparison: Vosk x-vector speaker model, multi-sample cosine matching and temporary in-session aliases.
+- Notes: compact local multiclass model trained on 178 authored synthetic English/Hindi/Romanized Hindi examples. It selects and cleans excerpts; no GPT/Gemini/Claude requests.
+
+Third-party notices are in app/src/main/assets/licenses. Model and library sources: https://alphacephei.com/vosk/models , https://github.com/alphacep/vosk-api , https://github.com/ggml-org/whisper.cpp , https://huggingface.co/ggerganov/whisper.cpp and https://github.com/java-native-access/jna.

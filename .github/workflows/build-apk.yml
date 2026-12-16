@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     steps:
       - name: Checkout source
@@ -19,19 +20,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
+      - name: Setup Android SDK and native build tools
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: Download AI models
+      - name: Download and verify AI models and Whisper source
         run: python3 tools/fetch_models.py
+
+      - name: Test identity and notes logic
+        run: |
+          mkdir -p /tmp/shivai-test
+          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest}.java
+          java -cp /tmp/shivai-test com.shivai.memory.SpeakerMathTest
+          java -cp /tmp/shivai-test com.shivai.memory.NoteEngineTest app/src/main/assets/notes-model.tsv
+          java -cp /tmp/shivai-test com.shivai.memory.ConversationIdentityTest
 
       - name: Build APK
         run: gradle :app:assembleDebug --no-daemon

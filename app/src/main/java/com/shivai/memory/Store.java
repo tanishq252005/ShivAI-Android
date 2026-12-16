@@ -16,26 +16,28 @@ final class Store extends SQLiteOpenHelper {
         long id; long seconds; String text,name,candidate,kind;
         Line(long id,long s,String t,String n,String c,String k){this.id=id;seconds=s;text=t;name=n;candidate=c;kind=k;}
         boolean hasCandidate(){return candidate!=null&&!candidate.trim().isEmpty();}
-        String displayName(){return hasCandidate()&&"Unknown speaker".equals(name)&&!"medium".equals(kind)?candidate:name;}
+        String displayName(){return hasCandidate()&&"Unknown speaker".equals(name)?candidate:name;}
         String identityNote(){if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";
-            if("medium".equals(kind))return "Possible match: "+candidate+" · unconfirmed";
+            if("medium".equals(kind))return "Possible voice match · unconfirmed";
+            if("intro_match".equals(kind))return "Matched to name stated in this conversation · unconfirmed";
             if("legacy".equals(kind))return "Suggested name · unconfirmed (older recording)";
             return "Voice match · unconfirmed";}
     }
     static final class Memory {
-        long id,date; String language; int count;
-        Memory(long i,long d,String l,int c){id=i;date=d;language=l;count=c;}
+        long id,date; String language,engine; int count;
+        Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,2);}
+    Store(Context c){super(c,"shivai.db",null,3);}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, vector TEXT NOT NULL)");
-        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk')");
         db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
         if(oldVersion<2){db.execSQL("ALTER TABLE lines ADD COLUMN candidate_kind TEXT");db.execSQL("UPDATE lines SET candidate_kind='legacy' WHERE candidate IS NOT NULL");
             db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
+        if(oldVersion<3)db.execSQL("ALTER TABLE memories ADD COLUMN engine TEXT NOT NULL DEFAULT 'vosk'");
     }
     static double[] vector(String raw){
         try {JSONArray a=new JSONArray(raw);double[] out=new double[a.length()];for(int i=0;i<out.length;i++)out[i]=a.getDouble(i);return SpeakerMath.normalize(out);}catch(Exception e){return null;}
@@ -63,10 +65,10 @@ final class Store extends SQLiteOpenHelper {
     synchronized void deletePerson(long id){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}
     }
-    synchronized long save(String lang,List<Line> lines){
+    synchronized long save(String lang,String engine,List<Line> lines){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try{
-            ContentValues m=new ContentValues();m.put("date",System.currentTimeMillis());m.put("language",lang);
+            ContentValues m=new ContentValues();m.put("date",System.currentTimeMillis());m.put("language",lang);m.put("engine",engine);
             long id=db.insertOrThrow("memories",null,m);
             for(Line l:lines){ContentValues v=new ContentValues();v.put("memory_id",id);v.put("seconds",l.seconds);v.put("text",l.text);v.put("name",l.name);v.put("candidate",l.candidate);v.put("candidate_kind",l.kind);l.id=db.insertOrThrow("lines",null,v);}
             db.setTransactionSuccessful();return id;
@@ -74,12 +76,14 @@ final class Store extends SQLiteOpenHelper {
     }
     synchronized List<Memory> memories(String search){
         List<Memory> out=new ArrayList<>();
-        String sql="SELECT m.id,m.date,m.language,COUNT(l.id) FROM memories m LEFT JOIN lines l ON l.memory_id=m.id ";
+        String sql="SELECT m.id,m.date,m.language,COUNT(l.id),m.engine FROM memories m LEFT JOIN lines l ON l.memory_id=m.id ";
         String[] args=null;
         if(!search.trim().isEmpty()){sql+="WHERE EXISTS (SELECT 1 FROM lines x WHERE x.memory_id=m.id AND (x.text LIKE ? OR x.name LIKE ? OR x.candidate LIKE ?)) ";String q="%"+search+"%";args=new String[]{q,q,q};}
         sql+=" GROUP BY m.id ORDER BY m.date DESC";
-        try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext())out.add(new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3)));}return out;
+        try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext())out.add(new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4)));}return out;
     }
+    static String engineLabel(String engine){return "whisper".equals(engine)?"Whisper":"mixed".equals(engine)?"Whisper + Vosk":"Vosk";}
+    synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){
         List<Line> out=new ArrayList<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT id,seconds,text,name,candidate,candidate_kind FROM lines WHERE memory_id=? ORDER BY id",new String[]{String.valueOf(id)})){while(c.moveToNext())out.add(new Line(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5)));}return out;

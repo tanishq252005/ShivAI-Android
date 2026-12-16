@@ -4,3 +4,8 @@ local.properties
 app/src/main/assets/models/*.zip
 *.keystore
 *.p12
+app/src/main/assets/models/*.bin
+app/src/main/assets/models/*.partial
+app/src/main/assets/licenses/Whisper-cpp-MIT.txt
+third_party/
+**/.cxx/

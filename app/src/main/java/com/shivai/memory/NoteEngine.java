@@ -66,6 +66,20 @@ final class NoteEngine {
                         p.score>=.53&&"decision".equals(p.label)?"Possible decision":"Key point";
         return new Note(lineId,seconds,category,t,timing,p.score+(timing?.23:0)+("Key point".equals(category)?0:.12));
     }
+    List<Note> notesForLine(long lineId,long seconds,String raw){
+        List<Note> out=new ArrayList<>();
+        if(raw==null)return out;
+        for(String sentence:raw.split("(?<=[.!?।])\\s+|[\\r\\n]+")){
+            String part=sentence.trim();
+            NameDetector.Intro intro=NameDetector.find(part);
+            if(intro!=null){
+                // Keep subsequent content if a self-introduction is followed by further speech.
+                part=part.substring(intro.end).replaceFirst("^[\\s,.;:।-]*(?iu:and\\s+|aur\\s+|है\\s*|hai\\s+)?","").trim();
+            }
+            Note n=note(lineId,seconds,part);if(n!=null)out.add(n);
+        }
+        return out;
+    }
     static List<Note> select(List<Note> notes){
         // De-duplicate exact extracted evidence within the same line; do not merge speakers.
         List<Note> result=new ArrayList<>(notes);
