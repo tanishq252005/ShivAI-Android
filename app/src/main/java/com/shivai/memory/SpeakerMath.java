@@ -13,6 +13,12 @@ final class SpeakerMath {
         double[] x=normalize(a),y=normalize(b);if(x==null||y==null)return -1;
         double dot=0;for(int i=0;i<x.length;i++)dot+=x[i]*y[i];return dot;
     }
+    static int tier(double best,double second,int frames){
+        // These are research thresholds, not calibrated identity probabilities.
+        if(frames>=100&&best>=.78&&best-second>=.12)return 2;
+        if(frames>=100&&best>=.70&&best-second>=.08)return 1;
+        return 0;
+    }
     static class Average {
         double[] total; int frames;
         void add(double[] a,int f){

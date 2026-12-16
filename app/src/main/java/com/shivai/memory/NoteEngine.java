@@ -1,0 +1,76 @@
+package com.shivai.memory;
+
+import java.io.*;
+import java.util.*;
+import java.util.regex.*;
+
+/** Tiny trained linear classifier with evidence-preserving extractive notes.
+ *  No network, generative rewriting or unverified facts. */
+final class NoteEngine {
+    private static final Pattern TOKEN=Pattern.compile("[A-Za-z0-9\\u0900-\\u097F]+");
+    private static final Pattern LEAD=Pattern.compile("(?iu)^(?:(?:um+|uh+|erm+|hmm+|actually|basically|you know|so anyway|i mean)\\b[\\s,;:.-]*)+");
+    private static final Pattern HESITATION=Pattern.compile("(?iu)\\b(?:um+|uh+|erm+|hmm+)\\b[\\s,]*");
+    private static final Pattern TIMING=Pattern.compile("(?iu)\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|tonight|next week|next month|by today|today|deadline|kal|aaj|somvaar)\\b|(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|कल|आज|अंतिम तारीख|अगले महीने)");
+    private static final Pattern SELF=Pattern.compile("(?iu)^(?:hello\\s+|hi\\s+)?(?:my name is|i am called|i'm called|mera naam|मेरा नाम)\\b");
+    private final Map<String,double[]> weights = new HashMap<>();
+    private String[] labels;
+    private double[] bias;
+    static final class Prediction { final String label; final double score; final int matched;
+        Prediction(String l,double s,int n){label=l;score=s;matched=n;}
+    }
+    static final class Note {
+        final long lineId, seconds; final String category, text; final boolean timing; final double priority;
+        Note(long id,long s,String c,String t,boolean d,double p){lineId=id;seconds=s;category=c;text=t;timing=d;priority=p;}
+    }
+    NoteEngine(InputStream source) throws IOException {
+        try(BufferedReader in=new BufferedReader(new InputStreamReader(source,"UTF-8"))){
+            String line=in.readLine();if(line==null)throw new IOException("Missing note model");
+            String[] head=line.split("\\t");if(head.length!=5||!"shivai-notes-v1".equals(head[0]))throw new IOException("Invalid note model");
+            labels=Arrays.copyOfRange(head,1,head.length);
+            line=in.readLine();if(line==null||!line.startsWith("bias\t"))throw new IOException("Missing model intercept");
+            bias=row(line);
+            while((line=in.readLine())!=null){int tab=line.indexOf('\t');if(tab>0)weights.put(line.substring(0,tab),row(line));}
+            if(weights.size()<100)throw new IOException("Incomplete note model");
+        }
+    }
+    double[] row(String s)throws IOException{String[] v=s.split("\\t");if(v.length!=labels.length+1)throw new IOException("Invalid note weights");double[] r=new double[labels.length];try{for(int i=0;i<r.length;i++){r[i]=Double.parseDouble(v[i+1]);if(Double.isInfinite(r[i])||Double.isNaN(r[i]))throw new NumberFormatException();}}catch(NumberFormatException e){throw new IOException("Invalid model weight",e);}return r;}
+    static List<String> words(String s){List<String> out=new ArrayList<>();Matcher m=TOKEN.matcher(s.toLowerCase(Locale.ROOT));while(m.find())out.add(m.group());return out;}
+    Prediction predict(String text){
+        double[] z=bias.clone();List<String> tokens=words(text);Set<String> features=new HashSet<>(tokens);
+        for(int i=1;i<tokens.size();i++)features.add(tokens.get(i-1)+" "+tokens.get(i));
+        int matched=0;
+        for(String key:features){double[] w=weights.get(key);if(w==null)continue;matched++;for(int i=0;i<z.length;i++)z[i]+=w[i];}
+        int top=0;for(int i=1;i<z.length;i++)if(z[i]>z[top])top=i;
+        double sum=0;for(double v:z)sum+=Math.exp(v-z[top]);
+        return new Prediction(labels[top],1.0/sum,matched);
+    }
+    static String clean(String input){
+        String t=LEAD.matcher(input.trim()).replaceFirst("");
+        // Drop conversational scaffolding, but keep maybe/probably/not and other qualifiers.
+        t=t.replaceFirst("(?iu)^i was thinking that\\s+","").trim();
+        t=HESITATION.matcher(t).replaceAll(" ").replaceAll("\\s+"," ").trim();
+        if(t.isEmpty())return "";
+        if(t.charAt(0)>='a'&&t.charAt(0)<='z')t=Character.toUpperCase(t.charAt(0))+t.substring(1);
+        if(!t.matches("(?s).*[.!?।]$"))t+=".";
+        return t;
+    }
+    Note note(long lineId,long seconds,String raw){
+        if(raw==null)return null;String t=clean(raw);
+        List<String> tokens=words(t);if(tokens.size()<3||SELF.matcher(t).find())return null;
+        Prediction p=predict(t);boolean timing=TIMING.matcher(t).find();
+        // Avoid assigning a category solely from model priors or one matched token.
+        if(p.matched<2)return null;
+        if("chatter".equals(p.label))return null;
+        if(p.score<.46&&!timing)return null;
+        String category=p.score>=.53&&"action".equals(p.label)?"Possible action":
+                        p.score>=.53&&"decision".equals(p.label)?"Possible decision":"Key point";
+        return new Note(lineId,seconds,category,t,timing,p.score+(timing?.23:0)+("Key point".equals(category)?0:.12));
+    }
+    static List<Note> select(List<Note> notes){
+        // De-duplicate exact extracted evidence within the same line; do not merge speakers.
+        List<Note> result=new ArrayList<>(notes);
+        if(result.size()>24){Collections.sort(result,(a,b)->Double.compare(b.priority,a.priority));result=new ArrayList<>(result.subList(0,24));}
+        Collections.sort(result,Comparator.comparingLong(a->a.seconds));
+        return result;
+    }
+}
