@@ -12,3 +12,5 @@ third_party/
 backend/.env
 backend/state/
 .env
+
+backend/.env.partial

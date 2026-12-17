@@ -8,7 +8,18 @@ The Android app records offline and identifies tentative names locally. This bac
 | GPT | Extract explicitly stated decisions, facts, deadlines and tasks |
 | Claude | Concise summary, action items and open questions |
 
-## Configure (Node.js 22+)
+## Quick interactive setup on your own laptop (Node.js 22+)
+From the Git repository, run:
+```powershell
+cd backend
+node setup.mjs
+node --env-file=.env server.mjs
+```
+Setup prompts for each eligible model ID and masks provider key entry. It never calls an AI API and preserves existing quota counters. You can start with Gemini alone. Leave GPT and Claude disabled until you have verified no-charge API grants. If you already configured the backend, you may rerun setup to add another provider.
+
+For a temporary Android test, install cloudflared from the official Cloudflare documentation. In another terminal, run `cloudflared tunnel --url http://127.0.0.1:8787`. Copy the temporary HTTPS origin printed by Cloudflare into ShivAi. In a third terminal within backend, run `node setup.mjs --show-app-token` and privately enter the app access token in ShivAi (not a provider key). Keep both the server and tunnel running. The endpoint is reachable from the internet, so keep the random token private, never reuse it, and stop the tunnel when finished. This temporary tunnel is not production hosting.
+
+## Manual configuration (Node.js 22+)
 1. Copy `.env.example` to `.env` inside backend. Generate a random access token with the command in the example. Do not put the token or any provider key in Git, the APK, chat messages or public configuration.
 2. In the official developer consoles, check your **actual API eligibility and limits**. Gemini free-tier projects may have a no-charge quota; GPT and Claude do not have guaranteed recurring free API credits. Free chat accounts or consumer subscriptions are not API credentials. Leave unavailable providers disabled.
 3. Create a provider API key only if you have a permitted, verified no-charge allowance or existing free promotional grant. Use a model ID listed in your particular account as eligible. Put it in `GEMINI_MODEL`, `GPT_MODEL` or `CLAUDE_MODEL`. Do not activate paid billing or auto-recharge for this credit-only experiment. Set that provider's ENABLE and CREDIT_ONLY_ACK to true only after confirming these safeguards. The backend does **not** verify provider balances or guarantee zero billing; the operator must enforce a provider-side spending ceiling or use an account without paid funding.
