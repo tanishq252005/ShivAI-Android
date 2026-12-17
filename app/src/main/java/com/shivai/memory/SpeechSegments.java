@@ -8,15 +8,15 @@ import org.json.*;
 final class SpeechSegments implements AutoCloseable {
     static final int MAX_BYTES=18*16000*2;
     static final class Segment {
-        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames;
-        Segment(File p,long s,String t,double[] v,int f){pcm=p;seconds=s;fastText=t;voice=v;frames=f;}
+        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words;
+        Segment(File p,long s,String t,double[] v,int f,double m,double l,int w){pcm=p;seconds=s;fastText=t;voice=v;frames=f;mean=m;lowest=l;words=w;}
     }
     final File dir;
-    final boolean retainAudio;
+    final boolean retainAudio; final String mode;
     final ByteArrayOutputStream audio=new ByteArrayOutputStream(128000);
     final List<Segment> items=new ArrayList<>();
     int loudSamples=0;
-    SpeechSegments(File d, boolean retain)throws IOException{dir=d;retainAudio=retain;if(retain&&!dir.mkdirs())throw new IOException("Cannot prepare temporary audio");}
+    SpeechSegments(File d, String mode)throws IOException{dir=d;this.mode=mode;retainAudio=!TranscriptPolicy.FAST.equals(mode);if(retainAudio&&!dir.mkdirs())throw new IOException("Cannot prepare temporary audio");}
     void append(byte[] data,int len){
         int even=len-(len%2);
         if(retainAudio)audio.write(data,0,even);
@@ -28,14 +28,17 @@ final class SpeechSegments implements AutoCloseable {
     boolean full(){return retainAudio&&audio.size()>=MAX_BYTES;}
     void finish(String json,long seconds)throws Exception{
         JSONObject j=new JSONObject(json);String fast=j.optString("text").trim();
+        JSONArray confidence=j.optJSONArray("result"); double sum=0,lowest=1;int words=0;
+        if(confidence!=null)for(int i=0;i<confidence.length();i++){JSONObject w=confidence.optJSONObject(i);if(w!=null&&w.has("conf")){double score=w.optDouble("conf",0);sum+=score;lowest=Math.min(lowest,score);words++;}}
+        double mean=words==0?0:sum/words;if(words==0)lowest=0;
         JSONArray a=j.optJSONArray("spk");int frames=j.optInt("spk_frames",0);double[] voice=null;
         if(a!=null&&frames>=50){voice=new double[a.length()];for(int i=0;i<voice.length;i++)voice[i]=a.getDouble(i);voice=SpeakerMath.normalize(voice);}
         // Nonempty Vosk result or at least ~0.6 s of audible sound (for names/words
         // missed by Vosk). Silence is not sent to Whisper.
         File file=null;
         boolean hasAudio=retainAudio&&audio.size()>=16000&&(!fast.isEmpty()||loudSamples>=9600);
-        if(hasAudio){file=new File(dir,"segment-"+items.size()+".pcm");try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){audio.writeTo(out);}}
-        if(hasAudio||!fast.isEmpty())items.add(new Segment(file,seconds,fast,voice,frames));
+        if(hasAudio&&TranscriptPolicy.shouldRefine(mode,fast,mean,lowest,words)){file=new File(dir,"segment-"+items.size()+".pcm");try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){audio.writeTo(out);}}
+        if(hasAudio||!fast.isEmpty())items.add(new Segment(file,seconds,fast,voice,frames,mean,lowest,words));
         audio.reset();loudSamples=0;
     }
     @Override public void close(){for(Segment s:items)if(s.pcm!=null)s.pcm.delete();Models.remove(dir);}

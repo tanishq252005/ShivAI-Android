@@ -27,18 +27,39 @@ final class Store extends SQLiteOpenHelper {
         long id,date; String language,engine; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,3);}
+    Store(Context c){super(c,"shivai.db",null,4);}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, vector TEXT NOT NULL)");
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk')");
         db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
+        createReviews(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
         if(oldVersion<2){db.execSQL("ALTER TABLE lines ADD COLUMN candidate_kind TEXT");db.execSQL("UPDATE lines SET candidate_kind='legacy' WHERE candidate IS NOT NULL");
             db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
         if(oldVersion<3)db.execSQL("ALTER TABLE memories ADD COLUMN engine TEXT NOT NULL DEFAULT 'vosk'");
+        if(oldVersion<4)createReviews(db);
     }
+    private static void createReviews(SQLiteDatabase db){db.execSQL("CREATE TABLE cloud_reviews(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, date INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, excerpt TEXT NOT NULL, output TEXT NOT NULL)");}
+    static final class Review {
+        long id; String provider,model,excerpt,output;
+        Review(long i,String p,String m,String e,String o){id=i;provider=p;model=m;excerpt=e;output=o;}
+    }
+    synchronized void saveReview(long id,CloudReview.Result result,String excerpt){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            try(Cursor c=db.rawQuery("SELECT id FROM memories WHERE id=?",new String[]{String.valueOf(id)})){if(!c.moveToFirst())throw new IllegalStateException("Memory no longer exists");}
+            ContentValues values=new ContentValues();values.put("memory_id",id);values.put("date",System.currentTimeMillis());values.put("provider",result.provider);values.put("model",result.model);values.put("excerpt",excerpt);values.put("output",result.output);
+            db.insertOrThrow("cloud_reviews",null,values);db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    synchronized List<Review> reviews(long id){
+        List<Review> rows=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,provider,model,excerpt,output FROM cloud_reviews WHERE memory_id=? ORDER BY id DESC",new String[]{String.valueOf(id)})){while(c.moveToNext())rows.add(new Review(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4)));}
+        return rows;
+    }
+    synchronized void deleteReview(long id){getWritableDatabase().delete("cloud_reviews","id=?",new String[]{String.valueOf(id)});}
     static double[] vector(String raw){
         try {JSONArray a=new JSONArray(raw);double[] out=new double[a.length()];for(int i=0;i<out.length;i++)out[i]=a.getDouble(i);return SpeakerMath.normalize(out);}catch(Exception e){return null;}
     }
@@ -90,5 +111,5 @@ final class Store extends SQLiteOpenHelper {
     }
     synchronized void rename(long id,String name){ContentValues v=new ContentValues();v.put("name",name);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(id)});}
     synchronized void confirmMatches(long memoryId,String candidate){ContentValues v=new ContentValues();v.put("name",candidate);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND name=? AND candidate_kind IN ('high','legacy')",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});}
-    synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}}
+    synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("cloud_reviews","memory_id=?",a);db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}}
 }

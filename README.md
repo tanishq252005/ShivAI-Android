@@ -1,8 +1,14 @@
-# ShivAi Android v0.3 — offline conversation memory
+# ShivAi Android v0.4 — local-first multi-AI memory
 
-Android test build for consent-based conversation transcription, provisional speaker names and key points. No internet permission, accounts or paid AI API calls.
+Android test build for consent-based conversation transcription, provisional speaker names and key points. Recording, speaker matching and base note extraction run locally, without API keys. Internet permission supports a separate, explicitly initiated text-only review; no automatic uploads.
 
-## What's new
+## What's new in v0.4
+- **Balanced offline (default)**: Vosk supplies a draft while recording. Only uncertain speech segments, missing text and recognized self-introduction cues are retained for Whisper refinement. If no segment needs refinement, Whisper is not loaded. Accurate mode still processes all speech; Fast mode uses only Vosk. Vosk word confidence is a heuristic, not a calibrated accuracy guarantee. A high-confidence error may be missed; benchmark on actual phones. Existing accurate-mode preference moves to Balanced unless the user explicitly chooses Accurate in v0.4.
+- Optional cloud text review: **Gemini** corrects a permitted draft, **GPT** extracts explicitly stated facts/decisions/tasks, **Claude** makes summaries/action items. Each provider is selected individually. No provider is called automatically, and one review does not trigger the other providers. All three integrations are implemented with official API endpoints and tested using mock responses; live calls require a deployed HTTPS backend and eligible keys/credits.
+- Settings → Configure and test cloud AI; use the synthetic test excerpt. A memory also has a separate optional AI review section. Only manually entered or reviewed non-personal, non-sensitive/non-confidential excerpts may be sent. No raw audio, voice vectors, or recorded transcript is automatically uploaded. Do not submit actual identifying or private information to free-tier services. Results remain separate from the original transcript and are saved only if requested. SQLite v4 adds the cloud_reviews table without altering existing memories/profiles.
+- See [backend/README.md](backend/README.md) for configuration, cost and privacy limits. Without credentials, internet or available quota, the offline app continues functioning normally.
+
+## Existing local features
 - **Accurate offline** transcription uses the multilingual Whisper Base Q5 model via whisper.cpp. The fast Vosk option remains available for budget phones. Choose the mode and Hindi/English before recording. Accurate mode refines speech **after you stop recording**; processing may take time. Vosk handles the initial speech boundaries and experimental speaker features, then is released before Whisper loads. If Whisper fails, the app retains available Vosk transcription and labels the conversation Vosk or mixed, rather than pretending it used Whisper.
 - When someone says "My name is Riya" or "मेरा नाम राहुल है", the app detects the explicitly stated name from recognized speech. With separate permission for acoustic matching, it can provisionally associate other speech in the same conversation with that name using session-only voice similarity. A known voice suggestion does not override a direct self-introduction. Names remain unconfirmed and editable; introductions do not automatically register permanent voice profiles. Speaker association may fail with short speech, unrecognized names, background noise or overlap.
 - Key points are selected from individual recognized sentences where punctuation is available. Full recognized speech remains separately accessible. This is an extractive classifier, not a generative model; it may omit or misclassify information.
@@ -21,7 +27,7 @@ Accuracy is not guaranteed, especially for unfamiliar names, code-switching, acc
 
 ## Build
 Android Studio, JDK 17, SDK 35, NDK 28.2.13676358, CMake 3.22.1 and Gradle 8.13.
-Run `python tools/fetch_models.py` first; it verifies Vosk model archives, Whisper Base Q5 model (~57 MiB) and whisper.cpp v1.7.6 source commit. Then run `gradle :app:assembleDebug`. CI downloads the model packs and runs Java unit tests before building. APK is in app/build/outputs/apk/debug/app-debug.apk. Models and upstream source are omitted from Git and re-fetched at build time.
+Run `python tools/fetch_models.py` first; it verifies Vosk model archives, Whisper Base Q5 model (~57 MiB) and whisper.cpp v1.7.6 source commit. Then run `gradle :app:assembleDebug`. CI downloads the model packs and runs Java unit tests plus mocked backend tests before building. APK is in app/build/outputs/apk/debug/app-debug.apk. Models and upstream source are omitted from Git and re-fetched at build time.
 The APK contains all four downloaded recognition/speaker assets and the ~65 KB trained note classifier. A different debug-signing certificate may prevent updating over another APK. Do not uninstall before protecting important data. Commercial distribution needs a protected signing key, release policy and physical-device testing.
 
 ## AI engines
