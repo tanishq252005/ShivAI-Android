@@ -1,8 +1,14 @@
-# ShivAi Android v0.5 — local-first multi-AI memory
+# ShivAi Android v0.6 — local-first memory and live comparison
 
 Android test build for consent-based conversation transcription, provisional speaker names and key points. Recording, speaker matching and base note extraction run locally, without API keys. Internet permission supports a separate, explicitly initiated text-only review; no automatic uploads.
 
-## What's new in v0.5
+## What's new in v0.6
+- Settings → **Test Grok live** opens a separate 60-second speech test. It streams a consenting, fictional sample to Grok and runs Vosk on the same PCM to compare text, speaker separation and time-to-first-text. The transcript is temporary and never becomes a memory. The result is not biometric identification.
+- Existing local recording, voice registration, name suggestions, Whisper refinement, and notes are unchanged. Grok is disabled by default; no paid billing, no automatic cloud calls. The backend now needs `cd backend && npm ci` (Node 22+).
+- The test is limited to 1 session per UTC day, 3 lifetime attempts by default and 60 seconds per session. Cloud failure leaves the local test available. Obtain and verify a genuine no-charge speech grant before enabling. See [backend setup](backend/README.md).
+- The test uses documented streaming speech API events, but no live credential calls or real-phone accuracy tests were performed in CI.
+
+## Previous v0.5 functionality
 - **Balanced offline (default)**: Vosk supplies a draft while recording. Live text accumulates during speech. Stopping saves the existing Vosk draft and local notes immediately, without loading Whisper. Balanced offers optional refinement of up to three priority segments, favoring self-introductions and missing text. Accurate offers optional refinement of all retained speech; Fast mode uses only Vosk. The optional pass saves a separate copy, preserves the original draft, and never makes cloud calls. Temporary audio expires after five minutes unless refinement is running, and is removed upon completion, discard, a new recording, or app close. Vosk word confidence is a heuristic, not a calibrated accuracy guarantee. A high-confidence error may be missed; benchmark on actual phones. Existing accurate-mode preference moves to Balanced unless the user explicitly chooses Accurate in v0.4.
 - Optional cloud text review: **Gemini** corrects a permitted draft, **GPT** extracts explicitly stated facts/decisions/tasks, **Claude** makes summaries/action items. Each provider is selected individually. No provider is called automatically, and one review does not trigger the other providers. All three integrations are implemented with official API endpoints and tested using mock responses; live calls require a deployed HTTPS backend and eligible keys/credits.
 - Settings → Configure and test cloud AI; use the synthetic test excerpt. A memory also has a separate optional AI review section. Only manually entered or reviewed non-personal, non-sensitive/non-confidential excerpts may be sent. No raw audio, voice vectors, or recorded transcript is automatically uploaded. Do not submit actual identifying or private information to free-tier services. Results remain separate from the original transcript and are saved only if requested. SQLite v4 adds the cloud_reviews table without altering existing memories/profiles.

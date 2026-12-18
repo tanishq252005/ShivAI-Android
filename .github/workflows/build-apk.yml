@@ -39,8 +39,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Test cloud review routing (mock services)
-        run: node --test backend/server.test.mjs
+      - name: Test cloud review and Grok streaming relay (mock services)
+        run: cd backend && npm ci --ignore-scripts --no-audit --no-fund && npm test
 
       - name: Test identity, notes and transcript refinement logic
         run: |
@@ -58,6 +58,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.5-debug-apk
+          name: ShivAi-Android-v0.6-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

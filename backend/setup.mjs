@@ -55,6 +55,18 @@ try{
     cfg[prefix+'_TOTAL_LIMIT']=cfg[prefix+'_TOTAL_LIMIT']||'10';
     console.log(label+' configured (not live-verified).');
   }
+  console.log('\nGrok live test: '+(cfg.GROK_LIVE_ENABLE==='true'?'configured':'disabled'));
+  if(await yes('Configure Grok live test using verified no-charge API credits?')){
+    if(await yes('I verified an eligible Grok speech grant and disabled paid billing / recharge')){
+      const key=await secret('Grok API key (input hidden): ');
+      if(/^[A-Za-z0-9_.-]{12,1024}$/.test(key)){
+        cfg.GROK_API_KEY=key;cfg.GROK_CREDIT_ONLY_ACK='true';cfg.GROK_LIVE_ENABLE='true';
+        console.log('Grok live configured (not live-verified).');
+      }else console.log('Invalid key, previous settings unchanged.');
+    }
+  }else if(cfg.GROK_LIVE_ENABLE==='true'&&await yes('Disable the Grok live test?')){
+    cfg.GROK_LIVE_ENABLE='false';cfg.GROK_CREDIT_ONLY_ACK='false';
+  }
   const content=Object.entries(cfg).map(([k,v])=>{
     if(!/^[A-Z0-9_]+$/.test(k)||/[\r\n"'#]/.test(v))throw new Error('Unsupported .env entry; no file overwritten.');
     return k+'="'+v+'"';

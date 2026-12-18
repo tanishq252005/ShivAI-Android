@@ -1,10 +1,12 @@
 import http from 'node:http';
+import {attachGrokLive} from './grok-live.mjs';
 import {timingSafeEqual} from 'node:crypto';
 import {readFileSync, writeFileSync, renameSync, mkdirSync, existsSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const PROVIDERS=['gemini','gpt','claude'];
+const QUOTA_KEYS=[...PROVIDERS,'grok_live'];
 const TASKS={
  gemini:'Clean the provided transcript draft: punctuation, casing, obvious spelling only. Do not infer missing words or change facts. Mark unclear words as [unclear].',
  gpt:'Extract explicitly stated decisions, deadlines, budgets and tasks using short bullet points. Preserve speaker labels like Speaker A. Do not infer identities, dates, owners or amounts. If none, say none found.',
@@ -23,8 +25,11 @@ function config(env){
    if(enabled&&(!key||!model||!/^[a-zA-Z0-9._-]{1,120}$/.test(model)||env[prefix+'_CREDIT_ONLY_ACK']!=='true'))throw new Error('Incomplete credit-only configuration for '+p);
    providers[p]={enabled,key,model,daily:boundedInt(env[prefix+'_DAILY_LIMIT'],3,1000),total:boundedInt(env[prefix+'_TOTAL_LIMIT'],10,10000)};
  }
+ const grokEnabled=env.GROK_LIVE_ENABLE==='true',grokKey=env.GROK_API_KEY;
+ if(grokEnabled&&(!grokKey||env.GROK_CREDIT_ONLY_ACK!=='true'))throw new Error('Incomplete credit-only configuration for Grok live');
+ const grok={enabled:grokEnabled,key:grokKey,daily:boundedInt(env.GROK_LIVE_DAILY_LIMIT,1,10),total:boundedInt(env.GROK_LIVE_TOTAL_LIMIT,3,30)};
  if(typeof env.SHIVAI_ACCESS_TOKEN!=='string'||env.SHIVAI_ACCESS_TOKEN.length<32)throw new Error('SHIVAI_ACCESS_TOKEN must be at least 32 characters');
- return {token:env.SHIVAI_ACCESS_TOKEN,providers,path:resolve(env.SHIVAI_QUOTA_FILE||'./state/quota.json'), now:()=>new Date()};
+ return {token:env.SHIVAI_ACCESS_TOKEN,providers,grok,path:resolve(env.SHIVAI_QUOTA_FILE||'./state/quota.json'), now:()=>new Date()};
 }
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y);}
 class Quota {
@@ -34,7 +39,7 @@ class Quota {
    this.state=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):{};
    if(!this.state||typeof this.state!=='object'||Array.isArray(this.state))throw new Error('Invalid quota file');
    for(const [p,v] of Object.entries(this.state)){
-     if(!PROVIDERS.includes(p)||!v||typeof v.day!=='string'||!Number.isSafeInteger(v.daily)||v.daily<0||!Number.isSafeInteger(v.total)||v.total<v.daily)throw new Error('Invalid quota file');
+     if(!QUOTA_KEYS.includes(p)||!v||typeof v.day!=='string'||!Number.isSafeInteger(v.daily)||v.daily<0||!Number.isSafeInteger(v.total)||v.total<v.daily)throw new Error('Invalid quota file');
    }
  }
  usage(p){
@@ -88,12 +93,12 @@ async function bodyJSON(req){
  for await(const part of req){sum+=part.length;if(sum>MAX_BODY)throw new Error('too large');chunks.push(part);}
  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createServer(env=process.env,fetcher=fetch,clock){
+export function createServer(env=process.env,fetcher=fetch,clock,grokConnect){
  const c=config(env);if(clock)c.now=clock;
  const quota=new Quota(c.path,c.now);let active=false;
- return http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
+ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
    if(!same(req.headers.authorization,'Bearer '+c.token))return json(res,401,{error:'Unauthorized'});
-   if(req.method==='GET'&&req.url==='/v1/status')return json(res,200,{providers:quota.status(c.providers),mode:'nonpersonal-credit-only'});
+   if(req.method==='GET'&&req.url==='/v1/status')return json(res,200,{providers:quota.status(c.providers),grokLive:{enabled:c.grok.enabled,dailyRemaining:Math.max(0,c.grok.daily-quota.usage('grok_live').daily),totalRemaining:Math.max(0,c.grok.total-quota.usage('grok_live').total),maxSeconds:60},mode:'nonpersonal-credit-only'});
    if(req.method!=='POST'||req.url!=='/v1/review')return json(res,404,{error:'Not found'});
    if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))return json(res,415,{error:'JSON required'});
    let input;try{input=validate(await bodyJSON(req));}catch{return json(res,400,{error:'Invalid or oversized request'});}
@@ -109,6 +114,8 @@ export function createServer(env=process.env,fetcher=fetch,clock){
    }catch{return json(res,503,{error:'Review unavailable. Your offline transcript is unchanged.'});}
    finally{active=false;}
  });
+ attachGrokLive(server,{config:c.grok,quota,authenticate:a=>same(a,'Bearer '+c.token),connect:grokConnect});
+ return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||8787);
