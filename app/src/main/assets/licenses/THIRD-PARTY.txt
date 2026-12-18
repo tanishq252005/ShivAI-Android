@@ -6,3 +6,8 @@ Original model archives (including any included notices) are kept intact.
 
 whisper.cpp v1.7.6 (MIT), https://github.com/ggml-org/whisper.cpp, included via pinned build source.
 Whisper Base multilingual model quantized GGML from https://huggingface.co/ggerganov/whisper.cpp (MIT); upstream Whisper https://github.com/openai/whisper.
+
+Sherpa-ONNX v2.0.4 Android library (Apache 2.0), https://github.com/k2-fsa/sherpa-onnx
+Silero VAD (MIT), https://github.com/snakers4/silero-vad
+CAM++ / 3D-Speaker pretrained English VoxCeleb model for private evaluation: https://github.com/modelscope/3D-Speaker
+Check the exact model weights' license, dependency notices, and redistribution rights before release.

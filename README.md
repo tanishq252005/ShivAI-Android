@@ -1,6 +1,23 @@
-# ShivAi Android v0.7 — local-first memory and Groq speech comparison
+# ShivAi Android v0.8 — offline voice AI test
 
 Android test build for consent-based conversation transcription, provisional speaker names and key points. Recording, speaker matching and base note extraction run locally, without API keys. Internet permission supports a separate, explicitly initiated text-only review; no automatic uploads.
+
+## What's new in v0.8 (test build)
+
+- Silero VAD detects speech on the phone and gates optional refinement of unrecognized audio.
+- Sherpa-ONNX runs CAM++ speaker embeddings for consented voice enrollment and utterance matching. Old Vosk samples are preserved but cannot be matched with CAM++; re-register each person in People, with their consent.
+- Voice matches and self-introductions are still tentative until confirmed. One Vosk utterance may contain multiple speakers; no overlapping-speaker diarization is implemented.
+- Vosk still receives the full audio stream and supplies live words. Groq remains a separate opt-in speech comparison; normal conversation recordings are not uploaded. Do not infer any latency or accuracy improvement until device tests are complete.
+- The private debug build fetches exact model/library bytes and validates SHA-256. The dependency files can also be installed directly into app/libs and app/src/main/assets/models before running `python3 tools/fetch_voice_models.py`. Verify model-weight redistribution rights and notices before commercial release.
+
+### Device test checklist
+
+1. Install as a test build. Do not uninstall an existing app with important Memories to resolve a signing mismatch without a backup.
+2. Verify Record starts, live Vosk words appear, and no-speech recordings do not create notes.
+3. Re-register a consenting voice in a quiet environment; test it against the same and a different consenting speaker, including Hindi and Hinglish.
+4. Test a clear self-introduction and verify that its name is tentative, not silently enrolled.
+5. Test two people with pauses, then overlapping utterances; manually correct uncertain labels. Measure time to first draft and stop-to-save versus 0.7.
+6. Test airplane mode, older Android hardware, cancellation, and permissions. Optional local Whisper and existing Groq comparison should still work.
 
 ## What's new in v0.7
 - **Settings → Test Groq Whisper** compares the same explicitly consented fictional audio with local Vosk and Groq-hosted Whisper Large V3 Turbo. Groq uses 10-second audio chunks dispatched while recording (this is not native live streaming); each test is capped at 60 seconds. A separate Grok option remains disabled by default.

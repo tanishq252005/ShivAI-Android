@@ -27,20 +27,23 @@ final class Store extends SQLiteOpenHelper {
         long id,date; String language,engine; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,4);}
+    Store(Context c){super(c,"shivai.db",null,5);}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, vector TEXT NOT NULL)");
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk')");
         db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
         createReviews(db);
+        createCampp(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
         if(oldVersion<2){db.execSQL("ALTER TABLE lines ADD COLUMN candidate_kind TEXT");db.execSQL("UPDATE lines SET candidate_kind='legacy' WHERE candidate IS NOT NULL");
             db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
         if(oldVersion<3)db.execSQL("ALTER TABLE memories ADD COLUMN engine TEXT NOT NULL DEFAULT 'vosk'");
         if(oldVersion<4)createReviews(db);
+        if(oldVersion<5)createCampp(db);
     }
+    private static void createCampp(SQLiteDatabase db){db.execSQL("CREATE TABLE campp_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
     private static void createReviews(SQLiteDatabase db){db.execSQL("CREATE TABLE cloud_reviews(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, date INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, excerpt TEXT NOT NULL, output TEXT NOT NULL)");}
     static final class Review {
         long id; String provider,model,excerpt,output;
@@ -66,9 +69,9 @@ final class Store extends SQLiteOpenHelper {
     synchronized List<Person> people() {
         List<Person> out=new ArrayList<>();Map<Long,Person> index=new HashMap<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT id,name,vector FROM people ORDER BY name",null)){
-            while(c.moveToNext()){Person p=new Person(c.getLong(0),c.getString(1),vector(c.getString(2)));out.add(p);index.put(p.id,p);}
+            while(c.moveToNext()){Person p=new Person(c.getLong(0),c.getString(1),null);out.add(p);index.put(p.id,p);}
         }
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT person_id,vector FROM voice_samples ORDER BY id",null)){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT person_id,vector FROM campp_samples ORDER BY id",null)){
             while(c.moveToNext()){Person p=index.get(c.getLong(0));double[] v=vector(c.getString(1));if(p!=null&&v!=null)p.samples.add(v);}
         }return out;
     }
@@ -77,14 +80,14 @@ final class Store extends SQLiteOpenHelper {
         db.beginTransaction();try{
             long personId=0;
             try(Cursor c=db.rawQuery("SELECT id FROM people WHERE name=? COLLATE NOCASE",new String[]{name})){if(c.moveToFirst())personId=c.getLong(0);}
-            if(personId==0){ContentValues v=new ContentValues();v.put("name",name);v.put("vector",a.toString());db.insertOrThrow("people",null,v);}
-            else {ContentValues v=new ContentValues();v.put("person_id",personId);v.put("vector",a.toString());db.insertOrThrow("voice_samples",null,v);
-                db.execSQL("DELETE FROM voice_samples WHERE person_id=? AND id NOT IN (SELECT id FROM voice_samples WHERE person_id=? ORDER BY id DESC LIMIT 4)",new Object[]{personId,personId});}
+            if(personId==0){ContentValues v=new ContentValues();v.put("name",name);v.put("vector","[]");personId=db.insertOrThrow("people",null,v);}
+            {ContentValues v=new ContentValues();v.put("person_id",personId);v.put("vector",a.toString());db.insertOrThrow("campp_samples",null,v);
+                db.execSQL("DELETE FROM campp_samples WHERE person_id=? AND id NOT IN (SELECT id FROM campp_samples WHERE person_id=? ORDER BY id DESC LIMIT 5)",new Object[]{personId,personId});}
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
     }
     synchronized void deletePerson(long id){
-        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("campp_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}
     }
     synchronized long save(String lang,String engine,List<Line> lines){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();

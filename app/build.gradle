@@ -7,16 +7,18 @@ android {
         applicationId 'com.shivai.memory'
         minSdk 23
         targetSdk 34
-        versionCode 7
-        versionName '0.7.0'
+        versionCode 8
+        versionName '0.8.0'
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
     externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
-    androidResources { noCompress += ['zip', 'bin'] }
+    androidResources { noCompress += ['zip', 'bin', 'onnx'] }
 }
 dependencies {
+    implementation files("libs/sherpa-onnx-2.0.4.aar")
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'

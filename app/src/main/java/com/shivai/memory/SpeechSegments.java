@@ -26,17 +26,17 @@ final class SpeechSegments implements AutoCloseable {
         }
     }
     boolean full(){return retainAudio&&audio.size()>=MAX_BYTES;}
-    String finish(String json,long seconds)throws Exception{
+    String finish(String json,long seconds,LocalVoice.Features features)throws Exception{
         JSONObject j=new JSONObject(json);String fast=j.optString("text").trim();
         JSONArray confidence=j.optJSONArray("result"); double sum=0,lowest=1;int words=0;
         if(confidence!=null)for(int i=0;i<confidence.length();i++){JSONObject w=confidence.optJSONObject(i);if(w!=null&&w.has("conf")){double score=w.optDouble("conf",0);sum+=score;lowest=Math.min(lowest,score);words++;}}
         double mean=words==0?0:sum/words;if(words==0)lowest=0;
-        JSONArray a=j.optJSONArray("spk");int frames=j.optInt("spk_frames",0);double[] voice=null;
-        if(a!=null&&frames>=50){voice=new double[a.length()];for(int i=0;i<voice.length;i++)voice[i]=a.getDouble(i);voice=SpeakerMath.normalize(voice);}
-        // Nonempty Vosk result or at least ~0.6 s of audible sound (for names/words
-        // missed by Vosk). Silence is not sent to Whisper.
+        int frames=features.frames();double[] voice=features.vector;
+        // Keep recognized words even if VAD misses them. With VAD, unrecognized
+        // audio is eligible for refinement only when actual speech was detected.
         File file=null;
-        boolean hasAudio=retainAudio&&audio.size()>=16000&&(!fast.isEmpty()||loudSamples>=9600);
+        boolean likelySpeech=features.vadAvailable?features.speechSamples>=9600:loudSamples>=9600;
+        boolean hasAudio=retainAudio&&audio.size()>=16000&&(!fast.isEmpty()||likelySpeech);
         if(hasAudio&&TranscriptPolicy.shouldRefine(mode,fast,mean,lowest,words)){file=new File(dir,"segment-"+items.size()+".pcm");try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){audio.writeTo(out);}}
         if(hasAudio||!fast.isEmpty())items.add(new Segment(file,seconds,fast,voice,frames,mean,lowest,words));
         audio.reset();loudSamples=0;return fast;
