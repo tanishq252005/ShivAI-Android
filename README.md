@@ -1,8 +1,13 @@
-# ShivAi Android v0.6 — local-first memory and live comparison
+# ShivAi Android v0.7 — local-first memory and Groq speech comparison
 
 Android test build for consent-based conversation transcription, provisional speaker names and key points. Recording, speaker matching and base note extraction run locally, without API keys. Internet permission supports a separate, explicitly initiated text-only review; no automatic uploads.
 
-## What's new in v0.6
+## What's new in v0.7
+- **Settings → Test Groq Whisper** compares the same explicitly consented fictional audio with local Vosk and Groq-hosted Whisper Large V3 Turbo. Groq uses 10-second audio chunks dispatched while recording (this is not native live streaming); each test is capped at 60 seconds. A separate Grok option remains disabled by default.
+- Choose automatic, English or Hindi recognition for Groq. The Vosk comparison uses the selected offline language. Compare first-text timing, chunk round-trip times and finalization; no benchmark has yet shown an improvement. Groq speech transcription does not identify people or diarize speakers.
+- Groq receives only expressly permitted test audio; ordinary recordings, voices, speaker recognition and saved notes stay offline. No AI key is embedded in the APK. No test output is saved. See the setup and free-tier precautions in [backend/README.md](backend/README.md).
+
+## Previous v0.6 functionality
 - Settings → **Test Grok live** opens a separate 60-second speech test. It streams a consenting, fictional sample to Grok and runs Vosk on the same PCM to compare text, speaker separation and time-to-first-text. The transcript is temporary and never becomes a memory. The result is not biometric identification.
 - Existing local recording, voice registration, name suggestions, Whisper refinement, and notes are unchanged. Grok is disabled by default; no paid billing, no automatic cloud calls. The backend now needs `cd backend && npm ci` (Node 22+).
 - The test is limited to 1 session per UTC day, 3 lifetime attempts by default and 60 seconds per session. Cloud failure leaves the local test available. Obtain and verify a genuine no-charge speech grant before enabling. See [backend setup](backend/README.md).

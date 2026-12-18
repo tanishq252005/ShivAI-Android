@@ -28,6 +28,8 @@ public class MainActivity extends Activity {
     private String cloudToken="";
     private int cloudView=0;
     private GrokLiveTest grokTest;
+    private GroqChunkTest groqTest;
+    private boolean comparisonRunning(){return grokTest!=null||groqTest!=null;}
     private Store store;
     private NoteEngine notes;
     private boolean transcriptMode=false;
@@ -77,7 +79,7 @@ public class MainActivity extends Activity {
     LinearLayout panel(){LinearLayout c=column();c.setBackground(shape(CARD,BORDER,18));c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
     void header(String t,String sub){body.addView(text(t,29,WHITE,true));space(body,7);body.addView(text(sub,15,MUTED,false));}
     void go(String p){
-        if(grokTest!=null){toast("Stop the live comparison first.");return;}
+        if(comparisonRunning()){toast("Stop the live comparison first.");return;}
         if(busy){if(!"record".equals(p)||!"record".equals(page)) toast("Stop the recording first.");return;}
         page=p;render();
     }
@@ -94,7 +96,7 @@ public class MainActivity extends Activity {
         String[] labels={"Record","People","Memories","Settings"},pages={"record","people","memories","settings"};
         for(int i=0;i<labels.length;i++){final String key=pages[i];Button b=button(labels[i],false,()->go(key));b.setTextSize(12);b.setTextColor(page.equals(key)?BLUE:MUTED);b.setBackground(shape(CARD,0,10));nav.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
         root.addView(nav);setContentView(root);
-        switch(page){case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":grokPage();break;default:recordPage();}
+        switch(page){case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
     }
     void recordPage(){
         header("Remember conversations","Offline speech, speaker matching and important notes.");
@@ -132,7 +134,7 @@ public class MainActivity extends Activity {
         LinearLayout v=column();v.setPadding(dp(20),dp(10),dp(20),dp(4));
         CheckBox c=new CheckBox(this);c.setText("Everyone agrees to recording and offline transcription.");v.addView(c);
         CheckBox sp=new CheckBox(this);sp.setText("Everyone also agrees to experimental speaker matching.");v.addView(sp);
-        TextView h=text("Recording and voice matching stay on this phone. Names are unconfirmed. Balanced and accurate modes keep eligible temporary audio locally for up to five minutes after recording, unless you choose to refine it. It is discarded after refinement, expiration or when you start another recording. Regular recordings are never uploaded. The separate Grok test requires fresh consent.",14,MUTED,false);v.addView(h);
+        TextView h=text("Recording and voice matching stay on this phone. Names are unconfirmed. Balanced and accurate modes keep eligible temporary audio locally for up to five minutes after recording, unless you choose to refine it. It is discarded after refinement, expiration or when you start another recording. Regular recordings are never uploaded. The separate speech test requires fresh consent.",14,MUTED,false);v.addView(h);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Before you record").setView(v).setNegativeButton("Cancel",null).setPositiveButton("Start",null).create();
         dialog.setOnShowListener(x->{Button b=dialog.getButton(-1);b.setEnabled(false);c.setOnCheckedChangeListener((z,checked)->b.setEnabled(checked));b.setOnClickListener(z->{dialog.dismiss();withMic(()->begin(null,sp.isChecked()));});});dialog.show();
     }
@@ -423,37 +425,40 @@ public class MainActivity extends Activity {
         });
     }
     /** Separate consent gate: this is a test lab, not the normal recorder. */
-    void grokPage(){
-        header("Grok live test","Compare live online speech against the same offline microphone input.");
+    void comparisonPage(boolean groq){
+        String provider=groq?"Groq":"Grok";String expected=groq?"groq":"grok";
+        header(provider+" speech test",groq?"Compare near-live Whisper transcription with local Vosk.":"Compare live online speech against the same offline microphone input.");
         addButton(body,button("Back to settings",false,()->go("settings")));
-        LinearLayout setup=panel();
-        setup.addView(text("60-second comparison",19,WHITE,true));
-        setup.addView(text("Speak a fictional, non-confidential script. Audio from this test is streamed to Grok via your HTTPS backend. Do not use real names, private conversations or registered voice samples. Nothing is added to Memories. Grok speaker numbers are not verified identities.",14,MUTED,false));
+        LinearLayout setup=panel();setup.addView(text("60-second comparison",19,WHITE,true));
+        setup.addView(text("Speak a fictional, non-confidential script. Test audio is sent to "+provider+" through your HTTPS backend. Never use private conversations or registered voice samples. Nothing is added to Memories. "+(groq?"Groq transcribes 10-second chunks during recording, without speaker labels.":"Grok speaker numbers are not verified identities."),14,MUTED,false));
         EditText url=new EditText(this);url.setSingleLine();url.setHint("HTTPS backend origin");url.setText(getPreferences(MODE_PRIVATE).getString("cloudOrigin",""));url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);setup.addView(url);
         EditText token=new EditText(this);token.setSingleLine();token.setHint("Backend access token");token.setText(cloudToken);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);setup.addView(token);
-        setup.addView(text("Uses current language: "+(Models.HI.equals(lang)?"Hindi":"English")+". Configure language in Settings. Grok requires verified no-charge credits; ordinary API use is billed.",14,MUTED,false));
-        CheckBox consent=new CheckBox(this);consent.setText("All participants explicitly agree to stream this fictional test audio to Grok. I have verified no-charge credits and no paid recharge.");setup.addView(consent);
+        setup.addView(text("Offline Vosk language: "+(Models.HI.equals(lang)?"Hindi":"English")+". Set it in Settings.",14,MUTED,false));
+        Spinner cloudLang=new Spinner(this);
+        if(groq){setup.addView(text("Groq audio language",14,WHITE,true));ArrayAdapter<String> choices=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Auto detect (try for Hinglish)","English","Hindi"});cloudLang.setAdapter(choices);setup.addView(cloudLang);}
+        CheckBox consent=new CheckBox(this);consent.setText("All participants agree to send this fictional test audio to "+provider+". I verified "+(groq?"the Free organization tier and no paid billing.":"no-charge credits and no paid recharge."));setup.addView(consent);
         TextView progress=text("Ready • no audio is sent until you start.",14,BLUE,true);setup.addView(progress);
-        Button start=button("Start live comparison",true,()->{});addButton(setup,start);
-        Button stop=button("Stop & compare",false,()->{if(grokTest!=null){grokTest.stop();progress.setText("Finishing test…");}});stop.setEnabled(false);addButton(setup,stop);
+        Button startTest=button("Start comparison",true,()->{});addButton(setup,startTest);
+        Button stopTest=button("Stop & compare",false,()->{if(grokTest!=null)grokTest.stop();if(groqTest!=null)groqTest.stop();progress.setText("Finishing test…");});stopTest.setEnabled(false);addButton(setup,stopTest);
         LinearLayout local=panel();local.addView(text("Offline Vosk",17,WHITE,true));TextView localResult=text("Waiting for test",15,MUTED,false);local.addView(localResult);
-        LinearLayout online=panel();online.addView(text("Grok streaming",17,WHITE,true));TextView cloudResult=text("Waiting for test",15,MUTED,false);online.addView(cloudResult);
-        start.setOnClickListener(v->{
-            if(grokTest!=null||busy||refining||cloudBusy){toast("Finish the current task first.");return;}
+        LinearLayout online=panel();online.addView(text(groq?"Groq Whisper transcript":"Grok streaming",17,WHITE,true));TextView cloudResult=text("Waiting for test",15,MUTED,false);online.addView(cloudResult);
+        startTest.setOnClickListener(v->{
+            if(comparisonRunning()||busy||refining||cloudBusy){toast("Finish the current task first.");return;}
             String origin=url.getText().toString().trim(),secret=token.getText().toString().trim();
-            if(!consent.isChecked()){toast("Confirm participant permission and no-charge credits first.");return;}
+            if(!consent.isChecked()){toast("Confirm participant permission and no-charge API access first.");return;}
             try{CloudReview.endpoint(origin);}catch(Exception e){toast(e.getMessage());return;}
             if(secret.length()<32||secret.length()>512||secret.matches("(?s).*\\s.*")){toast("Enter your backend access token.");return;}
             withMic(()->{
-                if(destroyed||!page.equals("grok")||grokTest!=null)return;
+                if(destroyed||!page.equals(expected)||comparisonRunning())return;
                 cloudToken=secret;getPreferences(MODE_PRIVATE).edit().putString("cloudOrigin",origin).apply();
-                consent.setChecked(false);start.setEnabled(false);stop.setEnabled(true);url.setEnabled(false);token.setEnabled(false);
+                consent.setChecked(false);startTest.setEnabled(false);stopTest.setEnabled(true);url.setEnabled(false);token.setEnabled(false);cloudLang.setEnabled(false);
                 localResult.setText("");cloudResult.setText("");progress.setText("Preparing comparison…");
-                grokTest=new GrokLiveTest(this,origin,secret,lang,new GrokLiveTest.Listener(){
-                    public void update(String state,String offline,String cloud){runOnUiThread(()->{if(destroyed||!page.equals("grok")||grokTest==null)return;progress.setText(state);localResult.setText(offline);cloudResult.setText(cloud);});}
-                    public void finished(String state,String offline,String cloud){runOnUiThread(()->{grokTest=null;if(destroyed||!page.equals("grok"))return;progress.setText(state);localResult.setText(offline);cloudResult.setText(cloud);start.setEnabled(true);stop.setEnabled(false);url.setEnabled(true);token.setEnabled(true);});}
-                });
-                executor.execute(grokTest);
+                GrokLiveTest.Listener listener=new GrokLiveTest.Listener(){
+                    public void update(String state,String offline,String cloud){runOnUiThread(()->{if(destroyed||!page.equals(expected)||!comparisonRunning())return;progress.setText(state);localResult.setText(offline);cloudResult.setText(cloud);});}
+                    public void finished(String state,String offline,String cloud){runOnUiThread(()->{grokTest=null;groqTest=null;if(destroyed||!page.equals(expected))return;progress.setText(state);localResult.setText(offline);cloudResult.setText(cloud);startTest.setEnabled(true);stopTest.setEnabled(false);url.setEnabled(true);token.setEnabled(true);cloudLang.setEnabled(true);});}
+                };
+                if(groq){String cl=new String[]{"auto","en","hi"}[cloudLang.getSelectedItemPosition()];groqTest=new GroqChunkTest(this,origin,secret,lang,cl,listener);executor.execute(groqTest);}
+                else{grokTest=new GrokLiveTest(this,origin,secret,lang,listener);executor.execute(grokTest);}
             });
         });
     }
@@ -462,12 +467,12 @@ public class MainActivity extends Activity {
         LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("All modes show live Vosk text and save notes first. Balanced offers up to three priority speech segments for optional Whisper refinement; Accurate offers a full optional pass. Fast uses Vosk alone. Hindi and English models are included.",14,MUTED,false));addButton(c,button("Select language",false,this::selectLanguage));addButton(c,button("Select speech engine",false,this::selectEngine));
         LinearLayout intelligence=panel();intelligence.addView(text("Local note intelligence",19,WHITE,true));space(intelligence,7);intelligence.addView(text(notes==null?"Note classifier unavailable.":"A compact bilingual classifier selects important excerpts, possible decisions and tasks. The full transcript stays accessible. This is extractive, not a generative LLM.",14,MUTED,false));
         LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
-        LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Grok streaming and local Vosk using an explicitly permitted 60-second synthetic test. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Grok live",false,()->go("grok")));
-        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text("Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented Grok test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement ends or another recording starts.",14,MUTED,false));
+        LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
+        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text("Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement ends or another recording starts.",14,MUTED,false));
         LinearLayout a=panel();a.addView(text("Device compatibility",19,WHITE,true));space(a,7);a.addView(text("Android 6+ targeted. At least 2 GB RAM recommended; performance varies. Speaker matching is experimental. Overlapping voices and Hindi-English code-switching may reduce accuracy.",14,MUTED,false));
         addButton(body,button("Delete all local data",false,()->new AlertDialog.Builder(this).setTitle("Delete all conversations and people?").setMessage("This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;refinedCopy=0;for(Store.Memory m:store.memories(""))store.deleteMemory(m.id);for(Store.Person person:store.people())store.deletePerson(person.id);live.clear();render();}).show()));
     }
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    @Override protected void onPause(){super.onPause();if(busy)running=false;if(grokTest!=null)grokTest.cancel();}
-    @Override protected void onDestroy(){destroyed=true;running=false;if(grokTest!=null)grokTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";super.onDestroy();}
+    @Override protected void onPause(){super.onPause();if(busy)running=false;if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();}
+    @Override protected void onDestroy(){destroyed=true;running=false;if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";super.onDestroy();}
 }

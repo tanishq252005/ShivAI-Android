@@ -67,6 +67,18 @@ try{
   }else if(cfg.GROK_LIVE_ENABLE==='true'&&await yes('Disable the Grok live test?')){
     cfg.GROK_LIVE_ENABLE='false';cfg.GROK_CREDIT_ONLY_ACK='false';
   }
+  console.log('\nGroq Whisper (not Grok): '+(cfg.GROQ_STT_ENABLE==='true'?'configured':'disabled'));
+  if(await yes('Configure Groq transcription on your verified Free organization tier?')){
+    if(await yes('I verified this organization has no paid plan / billing and Whisper STT is available')){
+      const key=await secret('Groq API key (input hidden): ');
+      if(/^[A-Za-z0-9_.-]{12,1024}$/.test(key)){
+        cfg.GROQ_API_KEY=key;cfg.GROQ_FREE_TIER_ACK='true';cfg.GROQ_STT_ENABLE='true';
+        console.log('Groq configured (not live-verified).');
+      }else console.log('Invalid key, previous settings unchanged.');
+    }
+  }else if(cfg.GROQ_STT_ENABLE==='true'&&await yes('Disable Groq transcription?')){
+    cfg.GROQ_STT_ENABLE='false';cfg.GROQ_FREE_TIER_ACK='false';
+  }
   const content=Object.entries(cfg).map(([k,v])=>{
     if(!/^[A-Z0-9_]+$/.test(k)||/[\r\n"'#]/.test(v))throw new Error('Unsupported .env entry; no file overwritten.');
     return k+'="'+v+'"';

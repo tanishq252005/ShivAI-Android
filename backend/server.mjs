@@ -1,12 +1,13 @@
 import http from 'node:http';
 import {attachGrokLive} from './grok-live.mjs';
+import {createGroqHandler,GROQ_MODEL} from './groq-stt.mjs';
 import {timingSafeEqual} from 'node:crypto';
 import {readFileSync, writeFileSync, renameSync, mkdirSync, existsSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const PROVIDERS=['gemini','gpt','claude'];
-const QUOTA_KEYS=[...PROVIDERS,'grok_live'];
+const QUOTA_KEYS=[...PROVIDERS,'grok_live','groq_stt'];
 const TASKS={
  gemini:'Clean the provided transcript draft: punctuation, casing, obvious spelling only. Do not infer missing words or change facts. Mark unclear words as [unclear].',
  gpt:'Extract explicitly stated decisions, deadlines, budgets and tasks using short bullet points. Preserve speaker labels like Speaker A. Do not infer identities, dates, owners or amounts. If none, say none found.',
@@ -28,8 +29,11 @@ function config(env){
  const grokEnabled=env.GROK_LIVE_ENABLE==='true',grokKey=env.GROK_API_KEY;
  if(grokEnabled&&(!grokKey||env.GROK_CREDIT_ONLY_ACK!=='true'))throw new Error('Incomplete credit-only configuration for Grok live');
  const grok={enabled:grokEnabled,key:grokKey,daily:boundedInt(env.GROK_LIVE_DAILY_LIMIT,1,10),total:boundedInt(env.GROK_LIVE_TOTAL_LIMIT,3,30)};
+ const groqEnabled=env.GROQ_STT_ENABLE==='true',groqKey=env.GROQ_API_KEY;
+ if(groqEnabled&&(!groqKey||env.GROQ_FREE_TIER_ACK!=='true'))throw new Error('Incomplete free-tier configuration for Groq STT');
+ const groq={enabled:groqEnabled,key:groqKey,daily:boundedInt(env.GROQ_STT_DAILY_LIMIT,12,100),total:boundedInt(env.GROQ_STT_TOTAL_LIMIT,36,300)};
  if(typeof env.SHIVAI_ACCESS_TOKEN!=='string'||env.SHIVAI_ACCESS_TOKEN.length<32)throw new Error('SHIVAI_ACCESS_TOKEN must be at least 32 characters');
- return {token:env.SHIVAI_ACCESS_TOKEN,providers,grok,path:resolve(env.SHIVAI_QUOTA_FILE||'./state/quota.json'), now:()=>new Date()};
+ return {token:env.SHIVAI_ACCESS_TOKEN,providers,grok,groq,path:resolve(env.SHIVAI_QUOTA_FILE||'./state/quota.json'), now:()=>new Date()};
 }
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y);}
 class Quota {
@@ -96,9 +100,11 @@ async function bodyJSON(req){
 export function createServer(env=process.env,fetcher=fetch,clock,grokConnect){
  const c=config(env);if(clock)c.now=clock;
  const quota=new Quota(c.path,c.now);let active=false;
+ const groqHandler=createGroqHandler(c.groq,quota,fetcher,json);
  const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
    if(!same(req.headers.authorization,'Bearer '+c.token))return json(res,401,{error:'Unauthorized'});
-   if(req.method==='GET'&&req.url==='/v1/status')return json(res,200,{providers:quota.status(c.providers),grokLive:{enabled:c.grok.enabled,dailyRemaining:Math.max(0,c.grok.daily-quota.usage('grok_live').daily),totalRemaining:Math.max(0,c.grok.total-quota.usage('grok_live').total),maxSeconds:60},mode:'nonpersonal-credit-only'});
+   if(req.method==='GET'&&req.url==='/v1/status')return json(res,200,{providers:quota.status(c.providers),grokLive:{enabled:c.grok.enabled,dailyRemaining:Math.max(0,c.grok.daily-quota.usage('grok_live').daily),totalRemaining:Math.max(0,c.grok.total-quota.usage('grok_live').total),maxSeconds:60},groqStt:{enabled:c.groq.enabled,model:GROQ_MODEL,dailyRemaining:Math.max(0,c.groq.daily-quota.usage('groq_stt').daily),totalRemaining:Math.max(0,c.groq.total-quota.usage('groq_stt').total),maxChunkSeconds:10},mode:'nonpersonal-credit-only'});
+   if(req.url==='/v1/groq/transcribe'||req.url.startsWith('/v1/groq/transcribe?'))return groqHandler(req,res);
    if(req.method!=='POST'||req.url!=='/v1/review')return json(res,404,{error:'Not found'});
    if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))return json(res,415,{error:'JSON required'});
    let input;try{input=validate(await bodyJSON(req));}catch{return json(res,400,{error:'Invalid or oversized request'});}
