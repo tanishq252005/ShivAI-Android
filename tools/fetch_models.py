@@ -5,7 +5,6 @@ ROOT.mkdir(parents=True,exist_ok=True)
 packs={
     "en-in":("vosk-model-small-en-in-0.4.zip","20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7"),
     "hi-in":("vosk-model-small-hi-0.22.zip","7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48"),
-    "spk":("vosk-model-spk-0.4.zip","a74d8f51144484813e16af689bb0f916b7a111e2347f467c4933c1166097b5a7")
 }
 for key,(filename,digest) in packs.items():
     dest=ROOT/(key+".zip")

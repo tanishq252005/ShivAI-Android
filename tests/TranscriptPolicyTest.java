@@ -9,6 +9,11 @@ public class TranscriptPolicyTest {
         check(TranscriptPolicy.shouldRefine("balanced","",0,0,0));
         check(TranscriptPolicy.shouldRefine("accurate","the report is ready",1,1,4));
         check(!TranscriptPolicy.shouldRefine("fast","",0,0,0));
+        check(!TranscriptPolicy.accept("[Music]","we agreed"));
+        check(!TranscriptPolicy.accept("Thanks for watching.",""));
+        check(!TranscriptPolicy.accept("yes yes yes yes yes ","yes"));
+        check(TranscriptPolicy.accept("कल रिपोर्ट भेजना",""));
+        check(TranscriptPolicy.accept("We decided to meet on Friday.",""));
         System.out.println("TranscriptPolicyTest passed");
     }
 }

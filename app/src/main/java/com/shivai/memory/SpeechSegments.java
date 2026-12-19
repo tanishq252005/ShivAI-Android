@@ -51,7 +51,7 @@ final class SpeechSegments implements AutoCloseable {
     }
     private static int priority(Segment s){
         String t=s.fastText.toLowerCase(Locale.ROOT);
-        if(t.contains("my name")||t.contains("i am called")||t.contains("i'm called")||t.contains("mera naam")||t.contains("mera nam")||t.contains("मेरा नाम"))return 3;
+        if(NameDetector.find(t)!=null||t.contains("my name")||t.contains("i am called")||t.contains("i'm called")||t.contains("mera naam")||t.contains("mera nam")||t.contains("मेरा नाम"))return 3;
         return t.isEmpty()?2:1;
     }
     @Override public void close(){for(Segment s:items)if(s.pcm!=null)s.pcm.delete();Models.remove(dir);}

@@ -5,9 +5,9 @@ import java.util.regex.*;
 
 final class NameDetector {
     // Only explicit self-introductions, not generic "I am going..." or a third-party name.
-    private static final Pattern INTRO=Pattern.compile("(?iu)(?<![\\p{L}\\p{M}])(?:my\\s+name\\s+(?:is|['’]s)|my\\s+name['’]s|i\\s+am\\s+called|i['’]m\\s+called|myself|call\\s+me|mera\\s+naam|मेरा\\s+नाम)\\s*[:,-]?\\s+");
+    private static final Pattern INTRO=Pattern.compile("(?iu)(?<![\\p{L}\\p{M}])(?:my\\s+name\\s+(?:is|['’]s)|my\\s+name['’]s|i\\s+am\\s+called|i['’]m\\s+called|myself|call\\s+me|mera\\s+na+m(?:\\s+hai)?|मेरा\\s+नाम(?:\\s+है)?)\\s*[:,-]?\\s+");
     private static final Pattern WORD=Pattern.compile("[\\p{L}\\p{M}][\\p{L}\\p{M}'’.-]*");
-    private static final Set<String> STOP=new HashSet<>(Arrays.asList("and","or","but","i","we","you","he","she","they","will","would","can","could","from","am","is","are","this","that","today","tomorrow","my","your","here","working","student","hi","hello","thanks","thank","hai","hoon","hun","aur","main","mein","hu","h","से","है","हूँ","हूं","और","मैं","आज","कल","जी","जीहां"));
+    private static final Set<String> STOP=new HashSet<>(Arrays.asList("back","later","when","please","at","on","for","if","in","after","before","and","or","but","i","we","you","he","she","they","will","would","can","could","from","am","is","are","this","that","today","tomorrow","my","your","here","working","student","hi","hello","thanks","thank","hai","hoon","hun","aur","main","mein","hu","h","से","है","हूँ","हूं","और","मैं","आज","कल","जी","जीहां"));
     static final class Intro { final String name; final int start,end;
         Intro(String n,int s,int e){name=n;start=s;end=e;}
     }

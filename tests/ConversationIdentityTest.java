@@ -12,6 +12,9 @@ public class ConversationIdentityTest {
         eq(NameDetector.find("mera naam riya hai aur main report bhejungi").name,"Riya");
         check(NameDetector.find("I am working on an application.")==null,"not an intro");
         check(NameDetector.find("His name is Rahul.")==null,"third party not intro");
+        eq(NameDetector.find("mera nam hai tanishq aur main").name,"Tanishq");
+        eq(NameDetector.find("मेरा नाम है प्रिया।").name,"प्रिया");
+        check(NameDetector.find("call me back tomorrow")==null,"callback not introduction");
         List<ConversationIdentity.Utterance> lines=Arrays.asList(
             new ConversationIdentity.Utterance(0,"The report is ready.",new double[]{0,1,0},180),
             new ConversationIdentity.Utterance(1,"Hello, my name is Riya. I am testing.",new double[]{0,1,0},180),

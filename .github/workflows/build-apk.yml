@@ -3,7 +3,7 @@ name: Build test APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, preview-0.9]
 
 jobs:
   build:
@@ -60,6 +60,20 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.8-debug-apk
+          name: ShivAi-Android-v0.9-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Check installation and first launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash tools/check-preview.sh

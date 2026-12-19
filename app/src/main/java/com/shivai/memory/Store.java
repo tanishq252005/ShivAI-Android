@@ -112,7 +112,18 @@ final class Store extends SQLiteOpenHelper {
         List<Line> out=new ArrayList<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT id,seconds,text,name,candidate,candidate_kind FROM lines WHERE memory_id=? ORDER BY id",new String[]{String.valueOf(id)})){while(c.moveToNext())out.add(new Line(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5)));}return out;
     }
+    synchronized void correct(Line line,String text,String speaker,boolean clear){
+        ContentValues v=new ContentValues();v.put("text",text);
+        v.put("name",speaker==null?"Unknown speaker":speaker);
+        if(speaker!=null||clear){v.putNull("candidate");v.putNull("candidate_kind");}
+        else if(!text.equals(line.text)){
+            NameDetector.Intro intro=NameDetector.find(text);
+            if(intro!=null){v.put("candidate",intro.name);v.put("candidate_kind","intro");}
+            else if("intro".equals(line.kind)){v.putNull("candidate");v.putNull("candidate_kind");}
+        }
+        getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(line.id)});
+    }
     synchronized void rename(long id,String name){ContentValues v=new ContentValues();v.put("name",name);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(id)});}
-    synchronized void confirmMatches(long memoryId,String candidate){ContentValues v=new ContentValues();v.put("name",candidate);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND name=? AND candidate_kind IN ('high','legacy')",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});}
+    synchronized void confirmMatches(long memoryId,String candidate){ContentValues v=new ContentValues();v.put("name",candidate);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND name=? AND candidate_kind IN ('high')",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});}
     synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("cloud_reviews","memory_id=?",a);db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}}
 }

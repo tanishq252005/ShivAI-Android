@@ -72,7 +72,7 @@ final class NoteEngine {
         for(String sentence:raw.split("(?<=[.!?।])\\s+|[\\r\\n]+")){
             String part=sentence.trim();
             NameDetector.Intro intro=NameDetector.find(part);
-            if(intro!=null){
+            if(intro!=null&&part.substring(0,intro.start).matches("(?iu)^(?:(?:hi|hello|hey|namaste|नमस्ते)[, ]*)?$")){
                 // Keep subsequent content if a self-introduction is followed by further speech.
                 part=part.substring(intro.end).replaceFirst("^[\\s,.;:।-]*(?iu:and\\s+|aur\\s+|है\\s*|hai\\s+)?","").trim();
             }
@@ -84,7 +84,7 @@ final class NoteEngine {
         // De-duplicate exact extracted evidence within the same line; do not merge speakers.
         List<Note> result=new ArrayList<>(notes);
         if(result.size()>24){Collections.sort(result,(a,b)->Double.compare(b.priority,a.priority));result=new ArrayList<>(result.subList(0,24));}
-        Collections.sort(result,Comparator.comparingLong(a->a.seconds));
+        Collections.sort(result,(a,b)->Long.compare(a.seconds,b.seconds));
         return result;
     }
 }
