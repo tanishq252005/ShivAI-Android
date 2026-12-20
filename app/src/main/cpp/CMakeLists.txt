@@ -18,7 +18,11 @@ set(WHISPER_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/whisper.
 if(NOT EXISTS "${WHISPER_SOURCE}/CMakeLists.txt")
     message(FATAL_ERROR "Run python tools/fetch_models.py --with-whisper-source before the build")
 endif()
+# Debug APKs are used for real inference testing, not unoptimized CPU
+# benchmarks. Preserve symbols while optimizing the ggml/Whisper kernels.
+add_compile_options("$<$<CONFIG:Debug>:-O2>")
 add_subdirectory("${WHISPER_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/whisper")
 add_library(shivai_whisper SHARED whisper_jni.cpp)
 target_compile_features(shivai_whisper PRIVATE cxx_std_17)
 target_link_libraries(shivai_whisper PRIVATE whisper android log)
+

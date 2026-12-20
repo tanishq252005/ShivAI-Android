@@ -36,12 +36,12 @@ final class WhisperEngine implements AutoCloseable {
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(audio)))){
             for(int i=0;i<pcm.length;i++){int lo=in.readUnsignedByte(),hi=in.readUnsignedByte();pcm[i]=(short)(lo|(hi<<8));}
         }
-        byte[] result=nativeDecode(handle,pcm,language,Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)));
+        byte[] result=nativeDecode(handle,pcm,language,Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)),60000);
         return result==null?"":new String(result,StandardCharsets.UTF_8).trim().replaceAll("\\s+"," ");
     }
     @Override public void close(){if(handle!=0){nativeClose(handle);handle=0;}}
     private static native long nativeCreate(String path);
-    private static native byte[] nativeDecode(long context,short[] pcm,String language,int threads);
+    private static native byte[] nativeDecode(long context,short[] pcm,String language,int threads,int timeoutMillis);
     private static native void nativeClose(long context);
 }
 

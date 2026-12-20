@@ -36,9 +36,16 @@ public final class PreviewSmoke extends Instrumentation {
         Activity activity=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         AtomicReference<Throwable> error=new AtomicReference<>();
         try{
+            android.os.SystemClock.sleep(300);
             runOnMainSync(()->{
                 try{
                     require(activity.findViewById(R.id.recorder_start)!=null,"recorder button wired");
+                    Constellation stars=activity.findViewById(R.id.record_constellation);
+                    require(stars!=null&&stars.getWidth()>0&&stars.getHeight()>0,"constellation rendered");
+                    View stage=(View)stars.getParent();
+                    require(stars.getWidth()==stage.getWidth()&&stars.getHeight()==stage.getHeight(),"stars fill the entire recorder window");
+                    stars.scatter(true);require(stars.isRecordingTarget(),"recording scatter effect activated");
+                    stars.scatter(false);require(!stars.isRecordingTarget(),"recording scatter effect reset");
                     click(activity,R.id.nav_people);
                     require(activity.findViewById(R.id.people_register)!=null,"people registration control");
                     require(activity.findViewById(R.id.people_import)!=null,"profile import control");
@@ -202,7 +209,9 @@ public final class PreviewSmoke extends Instrumentation {
                 try{
                     long liveStart=android.os.SystemClock.elapsedRealtime();live.offer(clip);
                     long until=android.os.SystemClock.elapsedRealtime()+120000;
-                    while(clip.liveText==null&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(100);
+                    while(!clip.liveDone&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(100);
+                    require(clip.liveDone,"Live Whisper did not complete before QA deadline");
+                    require(clip.liveError==null,"Live Whisper error: "+clip.liveError);
                     String recognized=clip.liveText==null?"":clip.liveText.toLowerCase(Locale.ROOT);
                     Log.i("ShivAiSmoke","Live Whisper synthetic fixture: "+recognized+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-liveStart));
                     require(recognized.contains("report") || recognized.contains("monday"),"Live Whisper worker synthetic fixture keywords: "+recognized);

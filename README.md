@@ -1,6 +1,11 @@
-# ShivAi 0.9.4 — core reliability preview
+# ShivAi 0.9.5 — core reliability preview
 
 This is an experimental offline build, not a commercial release. The preview package `com.shivai.memory.preview` remains separate from production. It has no Internet permission. Never upload raw conversations or voice embeddings.
+
+## Changes from 0.9.4
+* The infinity mark scatters across the full recorder window, behind the accessible controls. Low-RAM and power-saving devices minimize the animation, and system disabled-animation settings are respected.
+* Debug native Whisper kernels are optimized; inference has a per-clip deadline and failure reporting. If an optional check fails, saved words remain available and the same failed clip is not automatically retried.
+* Test APKs are now architecture-specific. All five offline model files remain included and undergo hash checks in each APK. The raw model files alone occupy about 172 MB, so the full offline app cannot honestly be advertised as a tiny APK. The workflow reports exact sizes and uploads ARM64 and x86_64 by default. Older ABI APKs and the unsigned AAB can be requested via workflow dispatch to limit storage and CI costs. Phone candidates still require real ARM-device checks.
 
 ## Changes from 0.9.3
 * Voice enrollment no longer loads the speech-to-text model. It checks multiple 5-second sections for sufficient speech and consistent CAM++ vectors; adding to an existing profile checks agreement and confusing alternatives. These research thresholds are not yet calibrated on real speakers.

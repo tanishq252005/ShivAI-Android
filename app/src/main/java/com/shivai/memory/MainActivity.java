@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     void space(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(1,dp(h)));}
     Button button(String s,boolean primary,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(primary?0xffffffff:WHITE);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(7),dp(14),dp(7));b.setBackground(shape(primary?0xff285cd8:0xff181b25,primary?0:BORDER,24));b.setOnClickListener(v->action.run());return b;}
     void addButton(LinearLayout parent,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);parent.addView(b,lp);}
-    LinearLayout panel(){LinearLayout c=column();c.setBackground(shape(CARD,BORDER,18));c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
+    LinearLayout panel(){LinearLayout c=column();c.setBackground(shape("record".equals(page)?0xe0101219:CARD,BORDER,18));c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
     void header(String t,String sub){body.addView(text(t,29,WHITE,true));space(body,7);body.addView(text(sub,15,MUTED,false));}
     void go(String p){
         if(transferBusy){toast("Finish the profile transfer first.");return;}
@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         page=p;render();
     }
     private void render(){
-        viewingMemory=false;root=column();root.setBackgroundColor(BG);
+        viewingMemory=false;root=column();boolean recorder="record".equals(page);root.setBackgroundColor(recorder?Color.TRANSPARENT:BG);
         LinearLayout top=row();top.setPadding(dp(20),dp(12),dp(20),dp(12));
         TextView brand=text("ShivAi",23,WHITE,true);
         top.addView(brand);
@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         TextView offline=text(onlineTools?"●   LOCAL FIRST":"●   ON DEVICE",11,BLUE,true);top.addView(offline);root.addView(top);
         View divider=new View(this);divider.setBackgroundColor(BORDER);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setPadding(dp(20),dp(20),dp(20),dp(24));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        nav=row();nav.setPadding(dp(10),dp(8),dp(10),dp(10));nav.setBackgroundColor(CARD);
+        nav=row();nav.setPadding(dp(10),dp(8),dp(10),dp(10));nav.setBackgroundColor(recorder?0xe0101219:CARD);
         String[] labels={"Record","People","Memories","Settings"},pages={"record","people","memories","settings"};int[] navIds={R.id.nav_record,R.id.nav_people,R.id.nav_memories,R.id.nav_settings};
         for(int i=0;i<labels.length;i++){final String key=pages[i];Button b=button(labels[i],false,()->go(key));b.setId(navIds[i]);b.setTextSize(12);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setTextColor(page.equals(key)?BLUE:MUTED);b.setBackground(shape(page.equals(key)?0xff182744:CARD,0,24));nav.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
         root.addView(nav);
@@ -107,7 +107,13 @@ public class MainActivity extends Activity {
             android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             v.setPadding(edges.left,edges.top,edges.right,edges.bottom);return insets;
         });
-        setContentView(root);
+        if(recorder){
+            FrameLayout stage=new FrameLayout(this);stage.setBackgroundColor(BG);
+            sky=new Constellation(this);sky.setId(R.id.record_constellation);
+            stage.addView(sky,new FrameLayout.LayoutParams(-1,-1));
+            stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
+            setContentView(stage);
+        }else{sky=null;setContentView(root);}
         switch(page){case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
     }
     void recordPage(){
@@ -123,10 +129,11 @@ public class MainActivity extends Activity {
         elapsed=text("00:00",compact?30:36,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));elapsed.setGravity(Gravity.CENTER);
         partial=text("Speak one at a time for clearer voice matches.",13,MUTED,false);partial.setGravity(Gravity.CENTER);
         recordButton=button("Start recording",true,()->{if(busy)stop();else consentRecord();});recordButton.setId(R.id.recorder_start);
-        sky=new Constellation(this);
-        // On compact screens the button comes before the decorative animation.
-        if(compact){c.addView(status);c.addView(elapsed);addButton(c,recordButton);c.addView(sky,new LinearLayout.LayoutParams(-1,dp(72)));c.addView(partial);}
-        else {c.addView(sky,new LinearLayout.LayoutParams(-1,dp(144)));c.addView(status);c.addView(elapsed);c.addView(partial);addButton(c,recordButton);}
+        View logoSpace=new View(this);logoSpace.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // The full-screen backdrop tracks this empty logo anchor.
+        if(compact){c.addView(status);c.addView(elapsed);addButton(c,recordButton);c.addView(logoSpace,new LinearLayout.LayoutParams(-1,dp(72)));c.addView(partial);}
+        else {c.addView(logoSpace,new LinearLayout.LayoutParams(-1,dp(144)));c.addView(status);c.addView(elapsed);c.addView(partial);addButton(c,recordButton);}
+        sky.setAnchor(logoSpace);
         LinearLayout options=row();space(body,10);body.addView(options);
         Button language=button(Models.label(lang),false,()->{if(!busy)selectLanguage();});
         Button engine=button(TranscriptPolicy.FAST.equals(speechMode)?"Fast":TranscriptPolicy.ACCURATE.equals(speechMode)?"Accurate":"Balanced",false,()->{if(!busy)selectEngine();});
@@ -362,7 +369,7 @@ public class MainActivity extends Activity {
                 mic=openMicrophone();
                 mic.startRecording();if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microphone access failed.");
                 final boolean voiceReady=voice.speakerReady();final boolean vadReady=voice.vadReady();
-                runOnUiThread(()->{if(destroyed)return;sky.scatter(true);status.setText("Recording");partial.setText("Listening live"+(vadReady?" • Silero active":" • Vosk fallback")+(useSpk?(voiceReady?" • CAM++ active":" • speaker matching unavailable"):""));recordButton.setText("Stop recording");});
+                runOnUiThread(()->{if(destroyed||!running)return;sky.scatter(true);status.setText("Recording");partial.setText("Listening live"+(vadReady?" • Silero active":" • Vosk fallback")+(useSpk?(voiceReady?" • CAM++ active":" • speaker matching unavailable"):""));recordButton.setText("Stop recording");});
                 pump=new MicPump(mic);long previous=0,segmentStart=0,lastPreview=0,bytesCaptured=0;
                 while(true){
                     if(!running)pump.stopInput();
@@ -490,7 +497,7 @@ public class MainActivity extends Activity {
         PendingRefinement job=pending;pending=null;refining=true;cancelRefine=false;refinementSource=job.memoryId;
         if(job.memoryId>0)showMemory(job.memoryId);else{render();toast("Refining locally. You can open Memories when finished.");}
         executor.execute(()->{
-            List<Store.Line> result=Collections.emptyList();int refined=0,fast=0;boolean alternatives=false;
+            List<Store.Line> result=Collections.emptyList();int refined=0,fast=0,failedClips=0;boolean alternatives=false;
             WhisperEngine whisper=null;
             try{
                 if(job.worker!=null){job.worker.seal();job.worker.await();}
@@ -499,12 +506,13 @@ public class MainActivity extends Activity {
                     SpeechSegments.Segment seg=job.segments.items.get(i);
                     if(destroyed||cancelRefine)break;
                     String speech=SpeechSegments.currentText(seg);boolean usedWhisper=seg.liveText!=null;
-                    if(!usedWhisper&&seg.reviewText==null&&seg.pcm!=null&&seg.pcm.isFile())try{
+                    if(seg.liveError!=null)failedClips++;
+                    if(!usedWhisper&&seg.reviewText==null&&seg.liveError==null&&seg.pcm!=null&&seg.pcm.isFile())try{
                         if(whisper==null)whisper=new WhisperEngine(this);
                         String candidate=whisper.decode(seg.pcm,SpeechSegments.decodeLanguage(job.language));
                         if(TranscriptPolicy.accept(candidate,seg.fastText)){speech=candidate;usedWhisper=true;}
                         else if(TranscriptPolicy.criticalConflict(candidate,seg.fastText))seg.reviewText=candidate;
-                    }catch(Exception | LinkageError e){android.util.Log.w("ShivAi","Optional Whisper segment fallback");}
+                    }catch(Exception | LinkageError e){failedClips++;android.util.Log.w("ShivAi","Optional Whisper segment fallback");}
                     if(seg.reviewText!=null)alternatives=true;
                     if(!speech.trim().isEmpty()){statements.add(new ConversationIdentity.Utterance(seg.seconds,speech,seg.voice,seg.frames,i));if(usedWhisper)refined++;else fast++;}
                     if(seg.pcm!=null)seg.pcm.delete();
@@ -518,17 +526,17 @@ public class MainActivity extends Activity {
                 }
             }catch(Exception | LinkageError e){android.util.Log.w("ShivAi","Optional refinement failed");}
             finally{if(whisper!=null)whisper.close();job.segments.close();}
-            final List<Store.Line> improved=result;final String engine=refined==0?"vosk":fast>0?"mixed":"whisper";
+            final int unchecked=failedClips;final List<Store.Line> improved=result;final String engine=refined==0?"vosk":fast>0?"mixed":"whisper";
             runOnUiThread(()->{
                 refining=false;if(destroyed)return;
                 if(!cancelRefine&&!improved.isEmpty()){
                     try{long id=job.memoryId;
                         if(id==0)id=store.save(job.language,engine,improved);
                         else if(!store.applyRefinement(id,engine,improved)){toast("Conversation was deleted.");return;}
-                        toast("Review updated. Manual edits and original words are preserved.");
+                        toast("Review updated. Original words and manual edits are preserved."+(unchecked>0?" "+unchecked+" clip(s) could not be checked.":""));
                         if((viewingMemory&&page.equals("memories")&&openMemory==job.memoryId)||job.memoryId==0){transcriptMode=false;showMemory(id);}else if(page.equals("record"))render();
                     }catch(Exception e){toast("Could not save refinement.");}
-                }else{toast(cancelRefine?"Refinement cancelled.":"No reliable refinement found; draft unchanged.");if(viewingMemory&&page.equals("memories")&&openMemory==job.memoryId&&job.memoryId>0){transcriptMode=false;showMemory(job.memoryId);}else if(page.equals("record"))render();}
+                }else{toast(cancelRefine?"Refinement cancelled.":unchecked>0?"Some speech checks timed out or failed; draft retained.":"No reliable refinement found; draft unchanged.");if(viewingMemory&&page.equals("memories")&&openMemory==job.memoryId&&job.memoryId>0){transcriptMode=false;showMemory(job.memoryId);}else if(page.equals("record"))render();}
             });
         });
     }

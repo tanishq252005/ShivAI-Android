@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="recorder_start" type="id"/>
+    <item name="record_constellation" type="id"/>
     <item name="nav_record" type="id"/>
     <item name="nav_people" type="id"/>
     <item name="nav_memories" type="id"/>

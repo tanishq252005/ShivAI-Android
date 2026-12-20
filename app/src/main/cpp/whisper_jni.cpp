@@ -2,10 +2,24 @@
 #include <whisper.h>
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
+#include <atomic>
 #include <string>
 #include <vector>
 
 namespace {
+struct InferenceDeadline {
+    std::chrono::steady_clock::time_point expires;
+    std::atomic<bool> expired{false};
+};
+bool should_abort(void* data) {
+    auto* deadline=static_cast<InferenceDeadline*>(data);
+    if(std::chrono::steady_clock::now()>=deadline->expires){
+        deadline->expired.store(true,std::memory_order_relaxed);
+        return true;
+    }
+    return false;
+}
 void fail(JNIEnv* env, const char* msg) {
     jclass cls = env->FindClass("java/lang/IllegalStateException");
     if (cls) env->ThrowNew(cls, msg);
@@ -32,7 +46,7 @@ Java_com_shivai_memory_WhisperEngine_nativeCreate(JNIEnv* env, jclass, jstring p
 }
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_shivai_memory_WhisperEngine_nativeDecode(JNIEnv* env, jclass, jlong ptr,
-        jshortArray pcm, jstring language, jint threads) {
+        jshortArray pcm, jstring language, jint threads, jint timeout_ms) {
     auto* ctx = reinterpret_cast<whisper_context*>(ptr);
     if (!ctx || !pcm) { fail(env, "Whisper engine not initialized"); return nullptr; }
     const jsize n = env->GetArrayLength(pcm);
@@ -58,7 +72,12 @@ Java_com_shivai_memory_WhisperEngine_nativeDecode(JNIEnv* env, jclass, jlong ptr
     params.max_tokens=128;
     params.greedy.best_of=1;
     params.no_speech_thold=0.6f;
-    if (whisper_full(ctx,params,samples.data(),static_cast<int>(samples.size())) != 0) {
+    InferenceDeadline deadline{std::chrono::steady_clock::now()+std::chrono::milliseconds(std::max(1000,std::min(static_cast<int>(timeout_ms),120000)))};
+    params.abort_callback=should_abort;
+    params.abort_callback_user_data=&deadline;
+    const int code=whisper_full(ctx,params,samples.data(),static_cast<int>(samples.size()));
+    if(deadline.expired.load(std::memory_order_relaxed)){fail(env,"Whisper inference timed out; draft retained");return nullptr;}
+    if (code != 0) {
         fail(env, "Whisper failed to decode this audio segment"); return nullptr;
     }
     std::string text;
@@ -75,3 +94,4 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_shivai_memory_WhisperEngine_nativeClose(JNIEnv*, jclass, jlong ptr) {
     if(ptr)whisper_free(reinterpret_cast<whisper_context*>(ptr));
 }
+

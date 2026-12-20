@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-apk=app/build/outputs/apk/debug/app-debug.apk
+apk="${SHIVAI_QA_APK:-app/build/outputs/apk/debug/app-debug.apk}"
 pkg=com.shivai.memory.preview
 qa=build/qa
 mkdir -p "$qa"

@@ -8,7 +8,7 @@ import org.json.*;
 final class SpeechSegments implements AutoCloseable {
     static final int MAX_BYTES=18*16000*2;
     static final class Segment {
-        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words; volatile String liveText,reviewText;
+        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words; volatile String liveText,reviewText,liveError; volatile boolean liveDone;
         Segment(File p,long s,String t,double[] v,int f,double m,double l,int w){pcm=p;seconds=s;fastText=t;voice=v;frames=f;mean=m;lowest=l;words=w;}
     }
     final File dir;

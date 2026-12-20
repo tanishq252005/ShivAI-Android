@@ -3,7 +3,7 @@
 The app is an offline-first memory assistant for consenting conversations. A green build is necessary, not proof of production quality. Do not label an APK "production-ready" until every applicable gate below has documented evidence.
 
 ## Automated checks (each candidate)
-- Compile and install the exact debug APK. Compile the unsigned release AAB. Keep production signing keys outside source control.
+- Compile and install the exact emulator APK; verify every architecture-specific APK contains the required models and only its own native libraries. Measure byte sizes. Compile the unsigned release AAB on release-validation runs. Keep production signing keys outside source control.
 - Check the initial recorder control, navigation to People, Memories and Settings, database migration and storage operations.
 - Check known and unknown speakers with synthetic vectors, near-ties, duplicate display names, contradictory self-introductions and user-confirmed edits.
 - Check consent-isolated profile export/import, wrong keys, changed ciphertext, truncated and oversized files. No raw audio included.
