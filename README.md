@@ -1,10 +1,18 @@
-# ShivAi 0.9.1 Android release preparation
+# ShivAi 0.9.2 — core reliability preview
 
-This offline preview installs alongside the previous app under com.shivai.memory.preview. It has its own empty database. Enrol voice samples again under People with permission. There is no network permission. Legacy cloud experiments are hidden and the backend is unnecessary.
+This is an experimental offline build, not a commercial release. The preview package `com.shivai.memory.preview` remains separate from production. It has no Internet permission. Never upload raw conversations or voice embeddings.
 
-## Build and verify
+## Changes from 0.9.1
+* Accurate mode produces a low-latency Vosk draft and runs local Whisper on completed speech segments while capture continues. A bounded queue avoids unbounded work; remaining retained clips are checked after Stop. It is not native token-streaming, and may lag behind speech on slow devices. A dedicated microphone-reader queue reports overruns instead of silently discarding incoming data. Fast uses only Vosk; Balanced offers three priority clips for optional local review.
+* Experimental Auto language mode uses an English Vosk draft and Whisper automatic language detection. Accuracy on code-switched English/Hindi has not been demonstrated. Short fixed-duration segments do not perfectly resolve word boundaries or rapid speaker changes.
+* Name detection now accepts more common introductions, including “Hi, I'm Rahul” and “Main Rahul hoon”; rejects tested non-introductions; and keeps names provisional. It is conservative contextual pattern recognition, not a language model. Acoustic matching can also propose temporary unknown-speaker groups. These are tentative labels, not full overlapping-speech diarization.
+* People are keyed by database ID, not display name. Add samples to the selected profile; create a separate profile for a second person with the same name. Same-name samples already combined in older builds cannot be automatically separated, so review and re-enroll those profiles. Up to five embeddings per profile; no enrollment audio retained.
+* Refinement preserves manual edits, original draft wording and flagged alternative text for conflicting names, numbers, dates or negation. It updates the original memory rather than creating a duplicate. Checks are heuristic, not an accuracy guarantee. Correct an ambiguous alternative in Full transcript.
+* Completed transcript passages are periodically checkpointed locally, and interrupted sessions are marked on next launch. The last uncheckpointed speech can still be lost in a crash. Background recording is not enabled; leaving the foreground stops capture visibly. Low storage skips temporary refinement audio rather than discarding recognized text.
+* Notes retain short dates/amounts and explicit correction evidence, flag qualified statements, and paginate instead of silently limiting notes to 24. They do not yet understand all context or automatically resolve conflicting commitments.
 
-Use the Build test APK workflow. For local builds install Java 17, Gradle 8.13, Android SDK 36, NDK 28.2.13676358 and CMake 3.22.1. From this directory run the following commands.
+## Build and test
+Use the Build test APK workflow on `core-reliability-0.9.2`. For local build: Java 17, Gradle 8.13, Android SDK 36, NDK 28.2.13676358 and CMake 3.22.1.
 
 ```sh
 python3 tools/fetch_models.py
@@ -13,31 +21,12 @@ gradle :app:assembleDebug --no-daemon
 bash tools/check-preview.sh
 ```
 
-The last command requires a connected test emulator. The workflow checks Java logic, mock providers, APK compilation, emulator installation, initial screen, permissions, SQLite edits and search, both Vosk model initializations, Silero and CAM++ initialization and Whisper JNI inference on synthetic English speech. Check that all steps pass before relying on a build. CI debug signing may differ between builds.
+CI verifies Java logic, mock providers, signed debug APK / unsigned release AAB compilation, exact APK installation and emulator smoke tests with a synthetic speech fixture. New regression cases cover same-name references, ambiguous match rejection, introduction patterns, critical-word disagreements, correction and short note evidence; Android tests cover duplicate-name profile IDs, preserved manual edits, interrupted-session recovery and the live Whisper worker. Synthetic tests do not measure actual conversational word error rate or real speaker accuracy.
 
-## Expected behavior
+## Required next validation
+* Real Android devices and consenting speakers, including English, Hindi, Hinglish, similar voices, two same-name speakers, unrelated names, near ties, multiple microphones, noise, audio overlap, and an unfamiliar speaker introducing themselves. Compare against human transcripts.
+* Benchmark the time to first draft, updated text, post-Stop completion, capture overruns, thermal/memory behavior, battery and long meetings. Calibrate speaker thresholds; evaluate actual change detection and overlap-aware diarization.
+* Test DB migration from 0.9.1 on a backup, permission denial, interruption, low storage, phone calls, cancellation and recovery. The preview is not a production upgrade.
+* Pending: robust background recording, enrollment quality calibration, better contextual notes, consent-scoped cross-device profile synchronization, encryption of sensitive storage, backup/restore, commercial licensing and Play Store release. No cloud credentials or cross-device service are included.
 
-Accurate mode opens the Vosk draft first and checks retained speech with Whisper on the device after Stop. The original draft remains available. A separate copy opens if refinement succeeds while viewing the draft. Balanced offers up to three clips for optional review. Fast uses live recognition alone. Matching is optional and provisional. Correct text and names in Full transcript. A group review applies only to strong matches in that conversation. Notes select excerpts and may miss details.
-
-## Release checks still required
-
-* Test on real low-memory and recent Android phones. Check permission denial and recovery, app interruption, silence, noisy rooms, recording duration, deletion, font scaling and rotation.
-* Compare actual English, Hindi and mixed-language recordings against human transcripts. Test enrolled and unfamiliar voices separately. Record wrong assignments and unknown speakers. Evaluate corrections, batch confirmation, temporary file cleanup and a 30-minute session.
-* Test a consenting two-person exchange with pauses. Say “My name is Riya. I will send the report by Friday.” Then “मेरा नाम है राहुल। मैं कल बजट भेजूंगा।” Test the languages separately first. Verify the names, tasks, timing and draft fallback. The app does not separate simultaneous speech.
-* Confirm model redistribution rights, especially CAM++ weights, and third-party notices before distributing. Review privacy disclosures and sensitive local storage. Establish protected release signing, verify the current store requirements and test the release bundle before publishing. Never distribute a preview as a production update.
-
-## Synthetic speech fixture
-
-The test-only english-fixture.pcm is 16-bit little-endian mono audio at 16 kHz, generated with FFmpeg flite. It reads “My name is Tanishq. I will send the report on Monday.” The test asserts key English words and finite speech embeddings. This synthetic sample does not measure real-world word error or speaker matching accuracy. No user recording is included.
-
-## Preparing the commercial release
-
-The release candidate targets API 36 and retains application ID com.shivai.memory.
-The preview remains com.shivai.memory.preview. CI builds the unsigned release AAB and preview/test APKs on one runner. A fresh Android QA runner installs those exact APKs and runs runtime smoke tests. A bundle is a build artifact only, even if compilation succeeds. Verify the workflow completes successfully before using it. This bundle needs the owner's upload key, Play Console account and final release verification. Do not submit the debug package. Keep signing credentials out of the repository. The owner should retain a secure backup of their release credentials.
-
-Before submission verify the Play Console's current target API and native page-size requirements, the maximum download size per device, and the privacy / Data safety disclosures against the exact release bundle. Test real microphones, English and Hindi acoustics, name confirmation, storage limits, battery and low-memory performance. Keep recordings consent-based. For a public release, verify redistribution terms for every bundled component and the specific CAM++ model weights. 
-
-References:
-* https://support.google.com/googleplay/android-developer/answer/11926878
-* https://developer.android.com/about/versions/16/behavior-changes-all
-* https://github.com/modelscope/3D-Speaker
+The production bundle is unsigned; do not publish the debug preview as a production update. Confirm model redistribution rights, sensitive-data handling and applicable store policies before release.

@@ -1,0 +1,37 @@
+package com.shivai.memory;
+
+import android.content.Context;
+import java.util.concurrent.*;
+
+/** One reusable inference context; bounded queue never blocks microphone/recognizer work.
+ * Unqueued or unfinished segments remain available for optional post-stop refinement. */
+final class LiveWhisper {
+    private final ArrayBlockingQueue<SpeechSegments.Segment> queue=new ArrayBlockingQueue<>(2);
+    private final Thread worker;
+    private final Context context;
+    private final String language;
+    private volatile boolean sealed,failed;
+    LiveWhisper(Context ctx,String language){
+        context=ctx.getApplicationContext();this.language=language;
+        worker=new Thread(this::work,"shivai-live-whisper");worker.setPriority(Thread.MIN_PRIORITY);worker.start();
+    }
+    void offer(SpeechSegments.Segment s){if(!sealed&&!failed&&s!=null&&s.pcm!=null)queue.offer(s);}
+    void seal(){sealed=true;queue.clear();}
+    void await() throws InterruptedException {worker.join();}
+    private void work(){
+        WhisperEngine engine=null;
+        try{
+            while(!sealed){
+                SpeechSegments.Segment s=queue.poll(200,TimeUnit.MILLISECONDS);
+                if(s==null||sealed)continue;
+                if(engine==null)engine=new WhisperEngine(context);
+                try{
+                    String candidate=engine.decode(s.pcm,SpeechSegments.decodeLanguage(language));
+                    if(TranscriptPolicy.accept(candidate,s.fastText))s.liveText=candidate;
+                    else if(TranscriptPolicy.criticalConflict(candidate,s.fastText))s.reviewText=candidate;
+                }catch(Exception | LinkageError e){android.util.Log.w("ShivAi","Live speech refinement skipped");}
+            }
+        }catch(Exception | LinkageError e){failed=true;android.util.Log.w("ShivAi","Live refinement unavailable; keeping draft");}
+        finally{if(engine!=null)engine.close();queue.clear();}
+    }
+}

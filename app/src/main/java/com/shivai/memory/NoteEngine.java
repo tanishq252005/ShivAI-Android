@@ -15,6 +15,9 @@ final class NoteEngine {
     private final Map<String,double[]> weights = new HashMap<>();
     private String[] labels;
     private double[] bias;
+    private static final Pattern CORRECTION=Pattern.compile("(?iu)^(?:no[, ]+|actually[, ]+|sorry[, ]+|instead[, ]+|rather[, ]+|correction\\b|wait[, ]+|make it\\b|नहीं[, ]+|बल्कि\\b|nahi[, ]+)"); 
+    private static final Pattern QUALIFIED=Pattern.compile("(?iu)\\b(?:maybe|might|could|possibly|probably|tentative|not|never|no|don['’]t|won['’]t|cannot|nahi|nahin)\\b|नहीं|मत|शायद");
+    private static final Pattern AMOUNT=Pattern.compile("(?iu)(?:[0-9०-९]|rupees|rs\\.?|inr|dollars|thousand|lakh|crore|hundred|रुपये|रुपए|हजार|लाख)");
     static final class Prediction { final String label; final double score; final int matched;
         Prediction(String l,double s,int n){label=l;score=s;matched=n;}
     }
@@ -56,14 +59,18 @@ final class NoteEngine {
     }
     Note note(long lineId,long seconds,String raw){
         if(raw==null)return null;String t=clean(raw);
-        List<String> tokens=words(t);if(tokens.size()<3||SELF.matcher(t).find())return null;
+        List<String> tokens=words(t);if(SELF.matcher(t).find())return null;
+        if(CORRECTION.matcher(raw.trim()).find())return new Note(lineId,seconds,"Correction — review earlier statement",t,TIMING.matcher(t).find(),1.4);
+        if(tokens.size()<=4&&AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,TIMING.matcher(t).find(),.9);
+        if(tokens.size()<3){if(TIMING.matcher(t).find()||AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,TIMING.matcher(t).find(),.9);return null;}
         Prediction p=predict(t);boolean timing=TIMING.matcher(t).find();
         // Avoid assigning a category solely from model priors or one matched token.
-        if(p.matched<2)return null;
+        if(p.matched<2){if(AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,timing,.8);return null;}
         if("chatter".equals(p.label))return null;
         if(p.score<.46&&!timing)return null;
         String category=p.score>=.53&&"action".equals(p.label)?"Possible action":
                         p.score>=.53&&"decision".equals(p.label)?"Possible decision":"Key point";
+        if(QUALIFIED.matcher(t).find())category="Qualified statement — review";
         return new Note(lineId,seconds,category,t,timing,p.score+(timing?.23:0)+("Key point".equals(category)?0:.12));
     }
     List<Note> notesForLine(long lineId,long seconds,String raw){
@@ -83,8 +90,9 @@ final class NoteEngine {
     static List<Note> select(List<Note> notes){
         // De-duplicate exact extracted evidence within the same line; do not merge speakers.
         List<Note> result=new ArrayList<>(notes);
-        if(result.size()>24){Collections.sort(result,(a,b)->Double.compare(b.priority,a.priority));result=new ArrayList<>(result.subList(0,24));}
+        // Keep all selected evidence; paginate the UI rather than hiding additional items.
         Collections.sort(result,(a,b)->Long.compare(a.seconds,b.seconds));
         return result;
     }
 }
+

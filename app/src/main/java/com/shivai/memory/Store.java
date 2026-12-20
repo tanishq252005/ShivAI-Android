@@ -13,25 +13,25 @@ final class Store extends SQLiteOpenHelper {
         double match(double[] voice){double best=-1;for(double[] s:samples)best=Math.max(best,SpeakerMath.cosine(voice,s));return best;}
     }
     static final class Line {
-        long id; long seconds; String text,name,candidate,kind;
+        long id; long seconds; String text,name,candidate,kind,key,originalText,reviewText; int segment=-1; boolean edited;
         Line(long id,long s,String t,String n,String c,String k){this.id=id;seconds=s;text=t;name=n;candidate=c;kind=k;}
         boolean hasCandidate(){return candidate!=null&&!candidate.trim().isEmpty();}
-        String displayName(){return hasCandidate()&&"Unknown speaker".equals(name)?candidate:name;}
+        String displayName(){if(hasCandidate()&&"Unknown speaker".equals(name))return candidate;if("Unknown speaker".equals(name)&&key!=null&&key.startsWith("unknown:"))return "Possible speaker "+key.substring(8);return name;}
         String identityNote(){if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";
             if("medium".equals(kind))return "Possible voice match · unconfirmed";
             if("intro_match".equals(kind))return "Matched to name stated in this conversation · unconfirmed";
             if("legacy".equals(kind))return "Suggested name · unconfirmed (older recording)";
-            return "Voice match · unconfirmed";}
+            return "Voice match"+(key!=null&&key.startsWith("person:")?" · profile "+key.substring(7):"")+" · unconfirmed";}
     }
     static final class Memory {
-        long id,date; String language,engine; int count;
+        long id,date; String language,engine,state="complete"; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,5);}
+    Store(Context c){super(c,"shivai.db",null,6);}
     @Override public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, vector TEXT NOT NULL)");
-        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk')");
-        db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT)");
+        db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete')");
+        db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT, candidate_key TEXT, segment_index INTEGER NOT NULL DEFAULT -1, edited INTEGER NOT NULL DEFAULT 0, original_text TEXT, review_text TEXT)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
         createReviews(db);
         createCampp(db);
@@ -42,6 +42,18 @@ final class Store extends SQLiteOpenHelper {
         if(oldVersion<3)db.execSQL("ALTER TABLE memories ADD COLUMN engine TEXT NOT NULL DEFAULT 'vosk'");
         if(oldVersion<4)createReviews(db);
         if(oldVersion<5)createCampp(db);
+        if(oldVersion<6){
+            db.execSQL("CREATE TABLE people_v6(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL)");
+            db.execSQL("INSERT INTO people_v6(id,name,vector) SELECT id,name,vector FROM people");
+            db.execSQL("DROP TABLE people");db.execSQL("ALTER TABLE people_v6 RENAME TO people");
+            db.execSQL("ALTER TABLE lines ADD COLUMN candidate_key TEXT");
+            db.execSQL("ALTER TABLE lines ADD COLUMN segment_index INTEGER NOT NULL DEFAULT -1");
+            db.execSQL("ALTER TABLE lines ADD COLUMN edited INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE lines ADD COLUMN original_text TEXT");
+            db.execSQL("ALTER TABLE lines ADD COLUMN review_text TEXT");
+            db.execSQL("ALTER TABLE memories ADD COLUMN state TEXT NOT NULL DEFAULT 'complete'");
+            db.execSQL("UPDATE lines SET edited=1 WHERE name<>'Unknown speaker'");
+        }
     }
     private static void createCampp(SQLiteDatabase db){db.execSQL("CREATE TABLE campp_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
     private static void createReviews(SQLiteDatabase db){db.execSQL("CREATE TABLE cloud_reviews(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, date INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, excerpt TEXT NOT NULL, output TEXT NOT NULL)");}
@@ -75,55 +87,90 @@ final class Store extends SQLiteOpenHelper {
             while(c.moveToNext()){Person p=index.get(c.getLong(0));double[] v=vector(c.getString(1));if(p!=null&&v!=null)p.samples.add(v);}
         }return out;
     }
-    synchronized void savePerson(String name,double[] vec) throws JSONException {
+    synchronized long savePerson(String name,double[] vec) throws JSONException {return savePerson(name,0,vec);}
+    synchronized long savePerson(String name,long personId,double[] vec) throws JSONException {
+        if(vec==null||vec.length!=512||SpeakerMath.normalize(vec)==null)throw new IllegalArgumentException("Invalid CAM++ sample");
         JSONArray a=new JSONArray();for(double d:vec)a.put(d);SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();try{
-            long personId=0;
-            try(Cursor c=db.rawQuery("SELECT id FROM people WHERE name=? COLLATE NOCASE",new String[]{name})){if(c.moveToFirst())personId=c.getLong(0);}
             if(personId==0){ContentValues v=new ContentValues();v.put("name",name);v.put("vector","[]");personId=db.insertOrThrow("people",null,v);}
-            {ContentValues v=new ContentValues();v.put("person_id",personId);v.put("vector",a.toString());db.insertOrThrow("campp_samples",null,v);
-                db.execSQL("DELETE FROM campp_samples WHERE person_id=? AND id NOT IN (SELECT id FROM campp_samples WHERE person_id=? ORDER BY id DESC LIMIT 5)",new Object[]{personId,personId});}
-            db.setTransactionSuccessful();
+            else try(Cursor c=db.rawQuery("SELECT id FROM people WHERE id=?",new String[]{Long.toString(personId)})){if(!c.moveToFirst())throw new IllegalStateException("Voice profile no longer exists");}
+            ContentValues v=new ContentValues();v.put("person_id",personId);v.put("vector",a.toString());db.insertOrThrow("campp_samples",null,v);
+            db.execSQL("DELETE FROM campp_samples WHERE person_id=? AND id NOT IN (SELECT id FROM campp_samples WHERE person_id=? ORDER BY id DESC LIMIT 5)",new Object[]{personId,personId});
+            db.setTransactionSuccessful();return personId;
         }finally{db.endTransaction();}
     }
     synchronized void deletePerson(long id){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("campp_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}
     }
-    synchronized long save(String lang,String engine,List<Line> lines){
+    synchronized long save(String lang,String engine,List<Line> lines){return saveWithState(lang,engine,lines,"complete");}
+    synchronized long saveWithState(String lang,String engine,List<Line> lines,String state){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try{
-            ContentValues m=new ContentValues();m.put("date",System.currentTimeMillis());m.put("language",lang);m.put("engine",engine);
+            ContentValues m=new ContentValues();m.put("date",System.currentTimeMillis());m.put("language",lang);m.put("engine",engine);m.put("state",state);
             long id=db.insertOrThrow("memories",null,m);
-            for(Line l:lines){ContentValues v=new ContentValues();v.put("memory_id",id);v.put("seconds",l.seconds);v.put("text",l.text);v.put("name",l.name);v.put("candidate",l.candidate);v.put("candidate_kind",l.kind);l.id=db.insertOrThrow("lines",null,v);}
+            for(Line l:lines){ContentValues v=lineValues(l);v.put("memory_id",id);l.id=db.insertOrThrow("lines",null,v);}
             db.setTransactionSuccessful();return id;
+        }finally{db.endTransaction();}
+    }
+    synchronized void markMemory(long id,String state){ContentValues v=new ContentValues();v.put("state",state);getWritableDatabase().update("memories",v,"id=?",new String[]{Long.toString(id)});}
+    synchronized void recoverInterrupted(){ContentValues v=new ContentValues();v.put("state","interrupted");getWritableDatabase().update("memories",v,"state=?",new String[]{"recording"});}
+    private static ContentValues lineValues(Line l){
+        ContentValues v=new ContentValues();v.put("seconds",l.seconds);v.put("text",l.text);v.put("name",l.name);
+        v.put("candidate",l.candidate);v.put("candidate_kind",l.kind);v.put("candidate_key",l.key);
+        v.put("segment_index",l.segment);v.put("review_text",l.reviewText);return v;
+    }
+    synchronized boolean applyRefinement(long memoryId,String engine,List<Line> refined){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            try(Cursor c=db.rawQuery("SELECT id FROM memories WHERE id=?",new String[]{Long.toString(memoryId)})){if(!c.moveToFirst())return false;}
+            for(Line l:refined){
+                if(l.segment<0)continue;
+                try(Cursor c=db.rawQuery("SELECT id,text,edited,original_text FROM lines WHERE memory_id=? AND segment_index=?",
+                        new String[]{Long.toString(memoryId),Integer.toString(l.segment)})){
+                    if(c.moveToFirst()){
+                        if(c.getInt(2)!=0)continue;
+                        ContentValues v=lineValues(l);
+                        if(c.isNull(3)&&!c.getString(1).equals(l.text))v.put("original_text",c.getString(1));
+                        db.update("lines",v,"id=?",new String[]{Long.toString(c.getLong(0))});
+                    }else{ContentValues v=lineValues(l);v.put("memory_id",memoryId);db.insertOrThrow("lines",null,v);}
+                }
+            }
+            ContentValues m=new ContentValues();m.put("engine",engine);db.update("memories",m,"id=?",new String[]{Long.toString(memoryId)});
+            db.setTransactionSuccessful();return true;
         }finally{db.endTransaction();}
     }
     synchronized List<Memory> memories(String search){
         List<Memory> out=new ArrayList<>();
-        String sql="SELECT m.id,m.date,m.language,COUNT(l.id),m.engine FROM memories m LEFT JOIN lines l ON l.memory_id=m.id ";
+        String sql="SELECT m.id,m.date,m.language,COUNT(l.id),m.engine,m.state FROM memories m LEFT JOIN lines l ON l.memory_id=m.id ";
         String[] args=null;
         if(!search.trim().isEmpty()){sql+="WHERE EXISTS (SELECT 1 FROM lines x WHERE x.memory_id=m.id AND (x.text LIKE ? OR x.name LIKE ? OR x.candidate LIKE ?)) ";String q="%"+search+"%";args=new String[]{q,q,q};}
         sql+=" GROUP BY m.id ORDER BY m.date DESC";
-        try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext())out.add(new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4)));}return out;
+        try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext()){Memory m=new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4));m.state=c.getString(5);out.add(m);}}return out;
     }
     static String engineLabel(String engine){return "whisper".equals(engine)?"Whisper":"mixed".equals(engine)?"Whisper + Vosk":"Vosk";}
     synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){
         List<Line> out=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,seconds,text,name,candidate,candidate_kind FROM lines WHERE memory_id=? ORDER BY id",new String[]{String.valueOf(id)})){while(c.moveToNext())out.add(new Line(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5)));}return out;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,seconds,text,name,candidate,candidate_kind,candidate_key,segment_index,edited,original_text,review_text FROM lines WHERE memory_id=? ORDER BY CASE WHEN segment_index<0 THEN id ELSE segment_index END,id",new String[]{String.valueOf(id)})){while(c.moveToNext()){Line l=new Line(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5));l.key=c.getString(6);l.segment=c.getInt(7);l.edited=c.getInt(8)!=0;l.originalText=c.getString(9);l.reviewText=c.getString(10);out.add(l);}}return out;
     }
     synchronized void correct(Line line,String text,String speaker,boolean clear){
-        ContentValues v=new ContentValues();v.put("text",text);
+        ContentValues v=new ContentValues();v.put("text",text);v.put("edited",1);v.putNull("review_text");if(line.originalText==null&&!text.equals(line.text))v.put("original_text",line.text);
         v.put("name",speaker==null?"Unknown speaker":speaker);
-        if(speaker!=null||clear){v.putNull("candidate");v.putNull("candidate_kind");}
+        if(speaker!=null||clear){v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");}
         else if(!text.equals(line.text)){
             NameDetector.Intro intro=NameDetector.find(text);
-            if(intro!=null){v.put("candidate",intro.name);v.put("candidate_kind","intro");}
-            else if("intro".equals(line.kind)){v.putNull("candidate");v.putNull("candidate_kind");}
+            if(intro!=null){v.put("candidate",intro.name);v.put("candidate_kind","intro");v.putNull("candidate_key");}
+            else if(line.hasCandidate()){v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");}
         }
         getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(line.id)});
     }
-    synchronized void rename(long id,String name){ContentValues v=new ContentValues();v.put("name",name);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(id)});}
-    synchronized void confirmMatches(long memoryId,String candidate){ContentValues v=new ContentValues();v.put("name",candidate);v.putNull("candidate");v.putNull("candidate_kind");getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND name=? AND candidate_kind IN ('high')",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});}
+    synchronized void rename(long id,String name){ContentValues v=new ContentValues();v.put("name",name);v.put("edited",1);v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(id)});}
+    synchronized void confirmMatches(long memoryId,String candidate){confirmMatches(memoryId,candidate,null);}
+    synchronized void confirmMatches(long memoryId,String candidate,String key){
+        ContentValues v=new ContentValues();v.put("name",candidate);v.put("edited",1);v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");
+        if(key==null)getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key IS NULL AND name=? AND candidate_kind='high'",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});
+        else getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key=? AND name=? AND candidate_kind='high'",new String[]{String.valueOf(memoryId),candidate,key,"Unknown speaker"});
+    }
     synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("cloud_reviews","memory_id=?",a);db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}}
 }
+

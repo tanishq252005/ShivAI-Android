@@ -8,14 +8,16 @@ import org.json.*;
 final class SpeechSegments implements AutoCloseable {
     static final int MAX_BYTES=18*16000*2;
     static final class Segment {
-        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words;
+        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words; volatile String liveText,reviewText;
         Segment(File p,long s,String t,double[] v,int f,double m,double l,int w){pcm=p;seconds=s;fastText=t;voice=v;frames=f;mean=m;lowest=l;words=w;}
     }
     final File dir;
+    static String currentText(Segment s){String t=s.liveText;return t==null?s.fastText:t;}
+    static String decodeLanguage(String language){return Models.AUTO.equals(language)?"auto":Models.HI.equals(language)?"hi":"en";}
     final boolean retainAudio; final String mode;
     final ByteArrayOutputStream audio=new ByteArrayOutputStream(128000);
     final List<Segment> items=new ArrayList<>();
-    int loudSamples=0;
+    int loudSamples=0; boolean retentionWarning;
     SpeechSegments(File d, String mode)throws IOException{dir=d;this.mode=mode;retainAudio=!TranscriptPolicy.FAST.equals(mode);if(retainAudio&&!dir.mkdirs())throw new IOException("Cannot prepare temporary audio");}
     void append(byte[] data,int len){
         int even=len-(len%2);
@@ -25,7 +27,7 @@ final class SpeechSegments implements AutoCloseable {
             if(n>0&&Math.sqrt((double)power/n)>140)loudSamples+=n;
         }
     }
-    boolean full(){return retainAudio&&audio.size()>=MAX_BYTES;}
+    boolean full(){return retainAudio&&audio.size()>=(TranscriptPolicy.ACCURATE.equals(mode)?8*16000*2:MAX_BYTES);}
     String finish(String json,long seconds,LocalVoice.Features features)throws Exception{
         JSONObject j=new JSONObject(json);String fast=j.optString("text").trim();
         JSONArray confidence=j.optJSONArray("result"); double sum=0,lowest=1;int words=0;
@@ -37,7 +39,11 @@ final class SpeechSegments implements AutoCloseable {
         File file=null;
         boolean likelySpeech=features.vadAvailable?features.speechSamples>=9600:loudSamples>=9600;
         boolean hasAudio=retainAudio&&audio.size()>=16000&&(!fast.isEmpty()||likelySpeech);
-        if(hasAudio&&TranscriptPolicy.shouldRefine(mode,fast,mean,lowest,words)){file=new File(dir,"segment-"+items.size()+".pcm");try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){audio.writeTo(out);}}
+        if(hasAudio&&TranscriptPolicy.shouldRefine(mode,fast,mean,lowest,words)){
+            if(dir.getUsableSpace()<64L*1024*1024+audio.size())retentionWarning=true;
+            else{file=new File(dir,"segment-"+items.size()+".pcm");try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){audio.writeTo(out);}
+                catch(IOException e){file.delete();file=null;retentionWarning=true;}}
+        }
         if(hasAudio||!fast.isEmpty())items.add(new Segment(file,seconds,fast,voice,frames,mean,lowest,words));
         audio.reset();loudSamples=0;return fast;
     }
@@ -56,3 +62,4 @@ final class SpeechSegments implements AutoCloseable {
     }
     @Override public void close(){for(Segment s:items)if(s.pcm!=null)s.pcm.delete();Models.remove(dir);}
 }
+

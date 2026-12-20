@@ -8,12 +8,13 @@ import java.util.*;
 final class WhisperEngine implements AutoCloseable {
     static final String ASSET="models/ggml-base-q5_1.bin";
     static final long SIZE=59707625L;
-    private long handle;
+    private long handle; private static final Object MODEL_LOCK=new Object();
     static { System.loadLibrary("shivai_whisper"); }
     WhisperEngine(Context context)throws IOException{
+        File dst; synchronized(MODEL_LOCK){
         File root=new File(context.getFilesDir(),"models");
         if(!root.exists()&&!root.mkdirs())throw new IOException("Cannot prepare local model storage");
-        File dst=new File(root,"ggml-base-q5_1.bin");
+        dst=new File(root,"ggml-base-q5_1.bin");
         if(!dst.isFile()||dst.length()!=SIZE){
             File tmp=new File(root,"whisper.partial");tmp.delete();
             try(InputStream in=context.getAssets().open(ASSET);OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){
@@ -23,6 +24,7 @@ final class WhisperEngine implements AutoCloseable {
             }catch(IOException e){tmp.delete();throw e;}
             if(dst.exists()&&!dst.delete()){tmp.delete();throw new IOException("Cannot replace local Whisper model");}
             if(!tmp.renameTo(dst)){tmp.delete();throw new IOException("Cannot activate Whisper model");}
+        }
         }
         handle=nativeCreate(dst.getAbsolutePath());
         if(handle==0)throw new IOException("Cannot initialize local Whisper");
@@ -42,3 +44,4 @@ final class WhisperEngine implements AutoCloseable {
     private static native byte[] nativeDecode(long context,short[] pcm,String language,int threads);
     private static native void nativeClose(long context);
 }
+

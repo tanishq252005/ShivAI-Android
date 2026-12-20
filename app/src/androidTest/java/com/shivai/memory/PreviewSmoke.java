@@ -43,6 +43,31 @@ public final class PreviewSmoke extends Instrumentation {
                 require(!store.memories("Tuesday").isEmpty(), "search corrected passage");
                 store.deleteMemory(memory);
                 require(store.lines(memory).isEmpty(), "delete conversation");
+                double[] a=new double[512],b=new double[512];a[0]=1;b[1]=1;
+                long p1=store.savePerson("Same name",a),p2=store.savePerson("Same name",b);
+                require(p1!=p2,"same-name profiles are distinct");
+                store.savePerson("Same name",p1,a);
+                for(Store.Person person:store.people())if(person.id==p1||person.id==p2)
+                    require(person.samples.size()==(person.id==p1?2:1),"sample added only to selected profile");
+                store.deletePerson(p1);store.deletePerson(p2);
+                Store.Line first=new Store.Line(0,0,"We will meet Monday","Unknown speaker","Same name","high");first.segment=0;first.key="person:1";
+                Store.Line second=new Store.Line(0,1,"The report is ready","Unknown speaker","Same name","high");second.segment=1;second.key="person:2";
+                long draft=store.saveWithState("en-in","vosk",Arrays.asList(first,second),"recording");
+                store.recoverInterrupted();
+                require(store.memories("").stream().anyMatch(m->m.id==draft&&"interrupted".equals(m.state)),"interrupted session recovered");
+                store.confirmMatches(draft,"Same name","person:1");
+                require("Unknown speaker".equals(store.lines(draft).get(1).name),"group confirmation uses profile key");
+                store.correct(store.lines(draft).get(0),"We will meet Tuesday","Same name",false);
+                Store.Line corrected1=new Store.Line(0,0,"We will meet Friday","Unknown speaker",null,null);corrected1.segment=0;
+                Store.Line corrected2=new Store.Line(0,1,"The report is now ready","Unknown speaker",null,null);corrected2.segment=1;corrected2.reviewText="The report is not ready";
+                require(store.applyRefinement(draft,"mixed",Arrays.asList(corrected1,corrected2)),"refinement in-place");
+                require(store.lines(draft).size()==2,"no duplicate conversation passages");
+                require("We will meet Tuesday".equals(store.lines(draft).get(0).text),"manual edit not overwritten");
+                require("The report is ready".equals(store.lines(draft).get(1).originalText),"original text retained");
+                require("The report is not ready".equals(store.lines(draft).get(1).reviewText),"alternative retained");
+                store.deleteMemory(draft);
+                require(!store.applyRefinement(draft,"whisper",Arrays.asList(corrected1)),"deleted memory not recreated");
+
             }
             byte[] silence = new byte[64000];
             byte[] sample;
@@ -91,13 +116,18 @@ public final class PreviewSmoke extends Instrumentation {
             File pcm = new File(ctx.getCacheDir(), "smoke-silence.pcm");
             try {
                 try (FileOutputStream out = new FileOutputStream(pcm)) { out.write(sample); }
-                try (WhisperEngine whisper = new WhisperEngine(ctx)) {
-                    String recognized = whisper.decode(pcm, "en").toLowerCase(Locale.ROOT);
-                    Log.i("ShivAiSmoke","Whisper synthetic fixture: "+recognized);
-                    require(recognized.contains("report") || recognized.contains("monday"), "Whisper English speech fixture keywords: "+recognized);
-                }
+                SpeechSegments.Segment clip=new SpeechSegments.Segment(pcm,0,"",null,0,0,0,0);
+                LiveWhisper live=new LiveWhisper(ctx,Models.EN);
+                try{
+                    live.offer(clip);
+                    long until=android.os.SystemClock.elapsedRealtime()+120000;
+                    while(clip.liveText==null&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(100);
+                    String recognized=clip.liveText==null?"":clip.liveText.toLowerCase(Locale.ROOT);
+                    Log.i("ShivAiSmoke","Live Whisper synthetic fixture: "+recognized);
+                    require(recognized.contains("report") || recognized.contains("monday"),"Live Whisper worker synthetic fixture keywords: "+recognized);
+                }finally{live.seal();live.await();}
             } finally { pcm.delete(); }
-            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database, both Vosk models, English speech fixture, Silero, CAM++, Whisper JNI\n");
+            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database and recovery, same-name profiles, edit preservation, both Vosk models, English speech fixture, Silero, CAM++, live Whisper JNI\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);
@@ -106,3 +136,4 @@ public final class PreviewSmoke extends Instrumentation {
         }
     }
 }
+

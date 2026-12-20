@@ -5,7 +5,8 @@ import java.io.*;
 import java.util.zip.*;
 
 final class Models {
-    static final String EN="en-in", HI="hi-in", SPK="spk";
+    static final String EN="en-in", HI="hi-in", AUTO="auto", SPK="spk";
+    static String label(String lang){return HI.equals(lang)?"Hindi":AUTO.equals(lang)?"Auto (experimental)":"English (IN)";}
     private static boolean hasModel(File dir, String id) {
         return SPK.equals(id) ? new File(dir,"final.ext.raw").isFile() : new File(dir,"am/final.mdl").isFile();
     }
@@ -46,3 +47,4 @@ final class Models {
         file.delete();
     }
 }
+

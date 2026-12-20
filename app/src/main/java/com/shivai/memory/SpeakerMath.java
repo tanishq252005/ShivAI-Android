@@ -10,8 +10,8 @@ final class SpeakerMath {
     }
     static double cosine(double[] a,double[] b) {
         if(a==null||b==null||a.length!=b.length)return -1;
-        double[] x=normalize(a),y=normalize(b);if(x==null||y==null)return -1;
-        double dot=0;for(int i=0;i<x.length;i++)dot+=x[i]*y[i];return dot;
+        double dot=0,aa=0,bb=0;for(int i=0;i<a.length;i++){if(Double.isNaN(a[i])||Double.isInfinite(a[i])||Double.isNaN(b[i])||Double.isInfinite(b[i]))return -1;dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}
+        double norm=Math.sqrt(aa)*Math.sqrt(bb);return norm>1e-12?Math.max(-1,Math.min(1,dot/norm)):-1;
     }
     static int tier(double best,double second,int frames){
         // These are research thresholds, not calibrated identity probabilities.
@@ -31,3 +31,4 @@ final class SpeakerMath {
         double[] get(){return frames<200||total==null?null:normalize(total);}
     }
 }
+

@@ -45,13 +45,13 @@ public class MainActivity extends Activity {
     private boolean viewingMemory=false;
     private long refinementSource=0, refinedSource=0, refinedCopy=0;
     private static final class PendingRefinement {
-        final SpeechSegments segments; final String language; final List<Store.Person> people; final boolean match; long memoryId;
-        PendingRefinement(SpeechSegments s,String l,List<Store.Person> p,boolean m){segments=s;language=l;people=p;match=m;}
+        final SpeechSegments segments; final LiveWhisper worker; final String language; final List<Store.Person> people; final boolean match; long memoryId;
+        PendingRefinement(SpeechSegments s,String l,List<Store.Person> p,boolean m,LiveWhisper w){segments=s;worker=w;language=l;people=p;match=m;}
     }
     private Button recordButton;
     private String lang=Models.EN, page="record";
     private volatile boolean running=false, busy=false;
-    private volatile boolean destroyed=false;
+    private volatile boolean destroyed=false,interruptedByPause=false;
     private String speechMode=TranscriptPolicy.BALANCED;
     private String enrollName;
     private boolean matchEnabled;
@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         editorial=Typeface.createFromAsset(getAssets(),"EditorialItalic.ttf");
         onlineTools=checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_GRANTED;
-        store=new Store(this);
+        store=new Store(this);store.recoverInterrupted();
         try{notes=new NoteEngine(getAssets().open("notes-model.tsv"));}catch(Exception e){android.util.Log.e("ShivAi","Offline note model unavailable",e);}
         lang=getPreferences(MODE_PRIVATE).getString("lang",Models.EN);
         speechMode=getPreferences(MODE_PRIVATE).getString("speechMode",getPreferences(MODE_PRIVATE).getBoolean("accurateSpeech",true)?TranscriptPolicy.ACCURATE:TranscriptPolicy.FAST);
@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
         partial=text("Speak one at a time for clearer voice matches.",13,MUTED,false);partial.setGravity(Gravity.CENTER);c.addView(partial);
         recordButton=button("Start recording",true,()->{if(busy)stop();else consentRecord();});addButton(c,recordButton);
         LinearLayout options=row();space(body,10);body.addView(options);
-        Button language=button(lang.equals(Models.HI)?"Hindi":"English (IN)",false,()->{if(!busy)selectLanguage();});
+        Button language=button(Models.label(lang),false,()->{if(!busy)selectLanguage();});
         Button engine=button(TranscriptPolicy.FAST.equals(speechMode)?"Fast":TranscriptPolicy.ACCURATE.equals(speechMode)?"Accurate":"Balanced",false,()->{if(!busy)selectEngine();});
         options.addView(language,new LinearLayout.LayoutParams(0,-2,1));options.addView(new View(this),new LinearLayout.LayoutParams(dp(8),1));
         options.addView(engine,new LinearLayout.LayoutParams(0,-2,1));
@@ -132,15 +132,15 @@ public class MainActivity extends Activity {
         if(refining){LinearLayout progress=panel();progress.addView(text("Checking speech on device",16,BLUE,true));if(!cancelRefine)addButton(progress,button("Cancel refinement",false,()->{cancelRefine=true;render();}));}
     }
     void selectEngine(){
-        String[] modes={"Balanced · optional check of three clips","Accurate · automatic local Whisper pass after stopping","Fast — Vosk only"};
+        String[] modes={"Balanced · optional check of three clips","Accurate · Whisper during recording + final check","Fast — Vosk only"};
         String[] values={TranscriptPolicy.BALANCED,TranscriptPolicy.ACCURATE,TranscriptPolicy.FAST};
         new AlertDialog.Builder(this).setTitle("Speech engine").setSingleChoiceItems(modes,Arrays.asList(values).indexOf(speechMode),(d,i)->{
-            speechMode=values[i];getPreferences(MODE_PRIVATE).edit().putString("speechMode",speechMode).apply();d.dismiss();render();
+            speechMode=values[i];if(Models.AUTO.equals(lang)&&!TranscriptPolicy.ACCURATE.equals(speechMode)){lang=Models.EN;getPreferences(MODE_PRIVATE).edit().putString("lang",lang).apply();}getPreferences(MODE_PRIVATE).edit().putString("speechMode",speechMode).apply();d.dismiss();render();
         }).setNegativeButton("Cancel",null).show();
     }
     void selectLanguage(){
-        new AlertDialog.Builder(this).setTitle("Transcription language").setSingleChoiceItems(new String[]{"English (India)","Hindi (India)"},lang.equals(Models.HI)?1:0,(d,i)->{
-            lang=i==1?Models.HI:Models.EN;getPreferences(MODE_PRIVATE).edit().putString("lang",lang).apply();d.dismiss();render();
+        new AlertDialog.Builder(this).setTitle("Transcription language").setSingleChoiceItems(new String[]{"English (India)","Hindi (India)","Auto language (Whisper experimental)"},Models.AUTO.equals(lang)?2:Models.HI.equals(lang)?1:0,(d,i)->{
+            lang=i==2?Models.AUTO:i==1?Models.HI:Models.EN;if(Models.AUTO.equals(lang)){speechMode=TranscriptPolicy.ACCURATE;getPreferences(MODE_PRIVATE).edit().putString("speechMode",speechMode).apply();}getPreferences(MODE_PRIVATE).edit().putString("lang",lang).apply();d.dismiss();render();
         }).setNegativeButton("Cancel",null).show();
     }
     ScrollView scrollDialog(View content){ScrollView scroll=new ScrollView(this);scroll.addView(content);return scroll;}
@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
         LinearLayout v=column();v.setPadding(dp(20),dp(10),dp(20),dp(4));
         CheckBox c=new CheckBox(this);c.setText("Everyone agrees to recording and offline transcription.");v.addView(c);
         CheckBox sp=new CheckBox(this);sp.setText("Everyone also agrees to experimental speaker matching.");v.addView(sp);
-        TextView h=text("Drafts and tentative names stay on this device. "+(TranscriptPolicy.FAST.equals(speechMode)?"Fast mode does not keep audio.":TranscriptPolicy.ACCURATE.equals(speechMode)?"Whisper checks speech automatically after you stop. Temporary audio is removed when processing finishes.":"Temporary clips are kept for optional review for up to five minutes while open.")+" Use only with permission.",14,MUTED,false);v.addView(h);
+        TextView h=text("Drafts and tentative names stay on this device. "+(TranscriptPolicy.FAST.equals(speechMode)?"Fast mode does not keep audio.":TranscriptPolicy.ACCURATE.equals(speechMode)?"Whisper checks speech as you record and finishes remaining clips after you stop. Temporary audio is removed when processing finishes.":"Temporary clips are kept for optional review for up to five minutes while open.")+" Use only with permission.",14,MUTED,false);v.addView(h);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Before you record").setView(scrollDialog(v)).setNegativeButton("Cancel",null).setPositiveButton("Start",null).create();
         dialog.setOnShowListener(x->{Button b=dialog.getButton(-1);b.setEnabled(false);c.setOnCheckedChangeListener((z,checked)->b.setEnabled(checked));b.setOnClickListener(z->{dialog.dismiss();withMic(()->begin(null,sp.isChecked()));});});dialog.show();
     }
@@ -157,46 +157,47 @@ public class MainActivity extends Activity {
         addButton(body,button("Register a voice",true,this::enrollDialog));
         List<Store.Person> persons=store.people();
         if(persons.isEmpty()){LinearLayout p=panel();p.addView(text("No voices registered",18,WHITE,true));space(p,6);p.addView(text("Record a quiet, single-speaker sample. Future matches will be shown for review.",14,MUTED,false));}
-        for(Store.Person person:persons){LinearLayout p=panel();p.addView(text(person.name,20,WHITE,true));p.addView(text(person.samples.isEmpty()?"Re-register this voice for CAM++":person.samples.size()+" CAM++ voice sample"+(person.samples.size()==1?"":"s")+" stored on this phone",14,MUTED,false));addButton(p,button("Add another sample",true,()->enrollDialog(person.name)));addButton(p,button("Delete voice profile",false,()->new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;store.deletePerson(person.id);render();}).show()));}
+        for(Store.Person person:persons){LinearLayout p=panel();p.addView(text(person.name,20,WHITE,true));p.addView(text("Profile #"+person.id,12,MUTED,false));p.addView(text(person.samples.isEmpty()?"Re-register this voice for CAM++":person.samples.size()+" CAM++ voice sample"+(person.samples.size()==1?"":"s")+" stored on this phone",14,MUTED,false));addButton(p,button("Add another sample",true,()->enrollDialog(person)));addButton(p,button("Delete voice profile",false,()->new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;store.deletePerson(person.id);render();}).show()));}
     }
-    void enrollDialog(){enrollDialog("");}
-    void enrollDialog(String preferredName){
+    void enrollDialog(){enrollDialog(null);}
+    void enrollDialog(Store.Person existing){
         LinearLayout v=column();v.setPadding(dp(20),dp(10),dp(20),dp(4));
-        EditText name=new EditText(this);name.setHint("Full name");name.setSingleLine();name.setText(preferredName);v.addView(name);
+        EditText name=new EditText(this);name.setHint("Full name");name.setSingleLine();name.setText(existing==null?"":existing.name);name.setEnabled(existing==null);v.addView(name);
         CheckBox c=new CheckBox(this);c.setText("This person agrees to save their voice features on this phone.");v.addView(c);
         v.addView(text("Speak naturally for about 20 seconds, alone, in a quiet room. Registration stops automatically.",14,MUTED,false));
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Register voice").setView(scrollDialog(v)).setNegativeButton("Cancel",null).setPositiveButton("Record sample",null).create();
-        d.setOnShowListener(x->{Button b=d.getButton(-1);b.setEnabled(false);c.setOnCheckedChangeListener((z,y)->b.setEnabled(y));b.setOnClickListener(z->{String n=name.getText().toString().trim();if(n.isEmpty()||n.length()>80){name.setError("Enter a name (1–80 characters)");return;}d.dismiss();for(Store.Person p:store.people())if(p.name.equalsIgnoreCase(n)){new AlertDialog.Builder(this).setTitle("Add another voice sample?").setMessage("Add a CAM++ sample for "+p.name+". Up to five are retained.").setNegativeButton("Cancel",null).setPositiveButton("Record",(a,w)->withMic(()->begin(p.name,true))).show();return;}withMic(()->begin(n,true));});});d.show();
+        d.setOnShowListener(x->{Button b=d.getButton(-1);b.setEnabled(false);c.setOnCheckedChangeListener((z,y)->b.setEnabled(y));b.setOnClickListener(z->{String n=name.getText().toString().trim();if(n.isEmpty()||n.length()>80){name.setError("Enter a name (1–80 characters)");return;}d.dismiss();long id=existing==null?0:existing.id;withMic(()->begin(n,true,id));});});d.show();
     }
     void withMic(Runnable action){
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){action.run();return;}
         permissionAction=action;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC);
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==MIC){Runnable a=permissionAction;permissionAction=null;if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&a!=null)a.run();else toast("Microphone permission is required.");}}
-    void begin(String name,boolean match){
+    void begin(String name,boolean match){begin(name,match,0);}
+    void begin(String name,boolean match,long profileId){
         if(busy)return;
         if(refining){toast("Cancel or finish the refinement first.");return;}
         discardPending();
         page="record";live.clear();liveNoteKeys.clear();render();
-        enrollName=name;matchEnabled=match;busy=true;running=true;
+        enrollName=name;matchEnabled=match;interruptedByPause=false;busy=true;running=true;
         final String selected=lang;final boolean useSpk=match;final String requested=name;final String mode=name==null?speechMode:TranscriptPolicy.FAST;
         status.setText("Preparing offline models…");partial.setText("First use may take a minute. Keep the app open.");recordButton.setText("Cancel");
-        executor.execute(()->capture(selected,requested,useSpk,mode));
+        executor.execute(()->capture(selected,requested,useSpk,mode,profileId));
     }
-    void capture(String selected,String requested,boolean useSpk,String mode){
-        String error=null;boolean usable=false;
+    void capture(String selected,String requested,boolean useSpk,String mode,long profileId){
+        String error=null;boolean usable=false;long checkpointId=0,lastCheckpoint=0;int checkpointed=0;
         List<Store.Line> captured=new ArrayList<>();SpeakerMath.Average avg=new SpeakerMath.Average();
         List<Store.Person> people=Collections.emptyList();
         Model model=null;Recognizer recognizer=null;AudioRecord mic=null;LocalVoice voice=null;
-        SpeechSegments segments=null;LiveDraft draft=new LiveDraft();
+        SpeechSegments segments=null;LiveWhisper liveWorker=null;MicPump pump=null;
         try{
-            model=new Model(Models.unpack(this,selected).getAbsolutePath());
+            model=new Model(Models.unpack(this,Models.AUTO.equals(selected)?Models.EN:selected).getAbsolutePath());
             recognizer=new Recognizer(model,16000f);
             voice=new LocalVoice(this,useSpk);
             if(requested!=null&&!voice.speakerReady())throw new IllegalStateException("CAM++ voice registration is unavailable on this device.");
             recognizer.setWords(true);
             if(running){
-                if(requested==null){segments=new SpeechSegments(new File(getCacheDir(),"shivai-speech-"+UUID.randomUUID()),mode);if(useSpk)people=store.people();}
+                if(requested==null){segments=new SpeechSegments(new File(getCacheDir(),"shivai-speech-"+UUID.randomUUID()),mode);if(useSpk)people=store.people();if(TranscriptPolicy.ACCURATE.equals(mode))liveWorker=new LiveWhisper(this,selected);}
                 int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
                 if(min<=0)throw new IllegalStateException("This microphone does not support 16 kHz audio.");
                 mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,64000));
@@ -205,10 +206,11 @@ public class MainActivity extends Activity {
                 mic.startRecording();if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microphone access failed.");
                 long start=SystemClock.elapsedRealtime();final boolean enrollment=requested!=null;final boolean voiceReady=voice.speakerReady();final boolean vadReady=voice.vadReady();
                 runOnUiThread(()->{if(destroyed)return;sky.scatter(true);status.setText(enrollment?"Recording "+requested:"Recording");partial.setText(enrollment?"Speak naturally • 22-second sample":"Listening live"+(vadReady?" • Silero active":" • Vosk fallback")+(useSpk?(voiceReady?" • CAM++ active":" • speaker matching unavailable"):""));recordButton.setText("Stop recording");});
-                byte[] buffer=new byte[3200];long previous=0,segmentStart=0,lastPreview=0;
-                while(running){
-                    int read=mic.read(buffer,0,buffer.length);if(read<0)throw new IllegalStateException("Microphone interrupted.");if(read==0)continue;
-                    long sec=(SystemClock.elapsedRealtime()-start)/1000;
+                pump=new MicPump(mic);long previous=0,segmentStart=0,lastPreview=0,bytesCaptured=0;
+                while(true){
+                    if(!running)pump.stopInput();
+                    byte[] buffer=pump.poll();if(buffer==null){if(pump.done&&pump.queue.isEmpty())break;continue;}
+                    int read=buffer.length;bytesCaptured+=read;long sec=bytesCaptured/32000;
                     if(segments!=null)segments.append(buffer,read);
                     voice.append(buffer,read);
                     boolean endpoint=recognizer.acceptWaveForm(buffer,read);
@@ -216,15 +218,26 @@ public class MainActivity extends Activity {
                     if(endpoint||limit){
                         String json=endpoint?recognizer.getResult():recognizer.getFinalResult();
                         LocalVoice.Features f=voice.finish();
-                        if(enrollment){if(f.vector!=null)avg.add(f.vector,f.frames());}else draft.append(segments.finish(json,segmentStart,f));
+                        if(enrollment){if(f.vector!=null)avg.add(f.vector,f.frames());}else finishLiveSegment(segments,json,segmentStart,f,liveWorker);
                         if(limit)recognizer.reset();
                         segmentStart=sec;
+                        // A small durable text checkpoint after a completed utterance. No raw voice records are persisted.
+                        if(!enrollment&&(checkpointId==0||sec-lastCheckpoint>=12)){
+                            List<ConversationIdentity.Utterance> fresh=new ArrayList<>();
+                            for(int i=checkpointed;i<segments.items.size();i++){SpeechSegments.Segment seg=segments.items.get(i);if(!seg.fastText.isEmpty())fresh.add(new ConversationIdentity.Utterance(seg.seconds,seg.fastText,seg.voice,seg.frames,i));}
+                            if(!fresh.isEmpty()){
+                                List<Store.Line> rows=identifyLines(fresh,people,useSpk);
+                                if(checkpointId==0)checkpointId=store.saveWithState(selected,"vosk",rows,"recording");
+                                else store.applyRefinement(checkpointId,"vosk",rows);
+                                checkpointed=segments.items.size();lastCheckpoint=sec;
+                            }
+                        }
                     }
                     long now=SystemClock.elapsedRealtime();
                     if(sec!=previous||(!enrollment&&(endpoint||limit||now-lastPreview>=250))){
                         previous=sec;lastPreview=now;final long time=sec;String snippet="";
                         if(!enrollment&&!endpoint&&!limit)try{snippet=new JSONObject(recognizer.getPartialResult()).optString("partial");}catch(Exception ignored){}
-                        final String preview=draft.display(snippet);
+                        final String preview=enrollment?"":renderLivePreview(segments,people,useSpk,snippet);
                         runOnUiThread(()->{if(destroyed||!busy)return;elapsed.setText(String.format(Locale.US,"%02d:%02d",time/60,time%60));if(!enrollment){liveTranscript.setText(preview);liveScroll.post(()->liveScroll.scrollTo(0,Math.max(0,liveTranscript.getHeight()-liveScroll.getHeight())));}});
                     }
                     if(enrollment&&sec>=22)running=false;
@@ -232,11 +245,12 @@ public class MainActivity extends Activity {
                 }
                 String last=recognizer.getFinalResult();
                 LocalVoice.Features f=voice.finish();
-                if(enrollment){if(f.vector!=null)avg.add(f.vector,f.frames());}else draft.append(segments.finish(last,segmentStart,f));
-                usable=true;
+                if(enrollment){if(f.vector!=null)avg.add(f.vector,f.frames());}else finishLiveSegment(segments,last,segmentStart,f,liveWorker);
+                error=pump.error;if(error==null&&interruptedByPause)error="Recording was interrupted when the app left the foreground. Saved text remains available.";usable=error==null;
             }
         }catch(Throwable e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
         finally{
+            if(liveWorker!=null)liveWorker.seal();if(pump!=null)pump.close();
             if(mic!=null){try{mic.stop();}catch(Exception ignored){}mic.release();}
             if(voice!=null)voice.close();if(recognizer!=null)recognizer.close();if(model!=null)model.close();
         }
@@ -245,30 +259,43 @@ public class MainActivity extends Activity {
         try{
             if(segments!=null&&!destroyed){
                 List<ConversationIdentity.Utterance> statements=new ArrayList<>();
-                for(SpeechSegments.Segment seg:segments.items)if(!seg.fastText.trim().isEmpty())
-                    statements.add(new ConversationIdentity.Utterance(seg.seconds,seg.fastText,seg.voice,seg.frames));
+                for(int i=0;i<segments.items.size();i++){SpeechSegments.Segment seg=segments.items.get(i);if(!seg.fastText.trim().isEmpty())
+                    statements.add(new ConversationIdentity.Utterance(seg.seconds,seg.fastText,seg.voice,seg.frames,i));}
                 captured=identifyLines(statements,people,useSpk);
+                if(segments.retentionWarning&&error==null)error="Some audio clips could not be retained because storage was low or unavailable. The text draft was saved.";
                 segments.boundRefinement();
-                if(segments.hasRetainedAudio()){offered=new PendingRefinement(segments,selected,people,useSpk);segments=null;}
+                if(segments.hasRetainedAudio()){offered=new PendingRefinement(segments,selected,people,useSpk,liveWorker);segments=null;}
             }
         }catch(Throwable e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
         finally{if(segments!=null)segments.close();}
         final List<Store.Line> ready=captured;final PendingRefinement next=offered;
-        final String problem=error;final boolean completed=usable;final double[] sample=avg.frames>=600?avg.get():null;
-        runOnUiThread(()->finishCapture(selected,requested,ready,completed,sample,problem,next));
+        final String problem=error;final boolean completed=usable;final long savedCheckpoint=checkpointId;final double[] sample=avg.frames>=600?avg.get():null;
+        runOnUiThread(()->finishCapture(selected,requested,ready,completed,sample,problem,next,profileId,savedCheckpoint));
+    }
+    private void finishLiveSegment(SpeechSegments segments,String json,long start,LocalVoice.Features f,LiveWhisper worker)throws Exception{
+        int before=segments.items.size();segments.finish(json,start,f);
+        if(worker!=null&&segments.items.size()>before)worker.offer(segments.items.get(before));
+    }
+    private String renderLivePreview(SpeechSegments segments,List<Store.Person> people,boolean match,String partialText){
+        List<ConversationIdentity.Utterance> recent=new ArrayList<>();
+        int from=Math.max(0,segments.items.size()-12);
+        for(int i=from;i<segments.items.size();i++){SpeechSegments.Segment x=segments.items.get(i);String t=SpeechSegments.currentText(x);if(!t.trim().isEmpty())recent.add(new ConversationIdentity.Utterance(x.seconds,t,x.voice,x.frames,i));}
+        List<Store.Line> lines=identifyLines(recent,people,match);LiveDraft draft=new LiveDraft();
+        for(Store.Line line:lines)draft.append((line.hasCandidate()?line.candidate+" (suggested): ":line.key!=null&&line.key.startsWith("unknown:")?line.displayName()+": ":"")+line.text);
+        return draft.display(partialText);
     }
     List<Store.Line> identifyLines(List<ConversationIdentity.Utterance> statements,List<Store.Person> people,boolean useSpk){
         List<ConversationIdentity.Reference> known=new ArrayList<>();
-        for(Store.Person person:people)known.add(new ConversationIdentity.Reference(person.name,person.samples,false));
+        for(Store.Person person:people)known.add(new ConversationIdentity.Reference(person.name,person.samples,false,"person:"+person.id));
         List<ConversationIdentity.Identity> names=ConversationIdentity.identify(statements,known,useSpk);
         List<Store.Line> result=new ArrayList<>();
         for(int i=0;i<statements.size();i++){
             ConversationIdentity.Utterance u=statements.get(i);ConversationIdentity.Identity identity=names.get(i);
-            result.add(new Store.Line(0,u.seconds,u.text,"Unknown speaker",identity.name,identity.kind));
+            Store.Line line=new Store.Line(0,u.seconds,u.text,"Unknown speaker",identity.name,identity.kind);line.segment=u.segment;line.key=identity.key;result.add(line);
         }
         return result;
     }
-    void discardPending(){if(pending!=null){pending.segments.close();pending=null;}}
+    void discardPending(){if(pending!=null){if(pending.worker!=null)pending.worker.seal();pending.segments.close();pending=null;}}
     void offerRefinement(PendingRefinement job,long id){
         if(job==null)return;discardPending();pending=job;job.memoryId=id;
         handler.postDelayed(()->{if(pending==job){discardPending();if(viewingMemory&&page.equals("memories")&&openMemory==id)showMemory(id);}},300000);
@@ -278,46 +305,56 @@ public class MainActivity extends Activity {
         PendingRefinement job=pending;pending=null;refining=true;cancelRefine=false;refinementSource=job.memoryId;
         if(job.memoryId>0)showMemory(job.memoryId);else{render();toast("Refining locally. You can open Memories when finished.");}
         executor.execute(()->{
-            List<Store.Line> result=Collections.emptyList();int refined=0,fast=0;
-            try(WhisperEngine whisper=new WhisperEngine(this)){
+            List<Store.Line> result=Collections.emptyList();int refined=0,fast=0;boolean alternatives=false;
+            WhisperEngine whisper=null;
+            try{
+                if(job.worker!=null){job.worker.seal();job.worker.await();}
                 List<ConversationIdentity.Utterance> statements=new ArrayList<>();
-                for(SpeechSegments.Segment seg:job.segments.items){
+                for(int i=0;i<job.segments.items.size();i++){
+                    SpeechSegments.Segment seg=job.segments.items.get(i);
                     if(destroyed||cancelRefine)break;
-                    String speech=seg.fastText;boolean usedWhisper=false;
-                    if(seg.pcm!=null&&seg.pcm.isFile())try{
-                        String candidate=whisper.decode(seg.pcm,Models.HI.equals(job.language)?"hi":"en");
-                        if(TranscriptPolicy.accept(candidate,speech)){speech=candidate;usedWhisper=true;}
-                    }catch(Throwable e){android.util.Log.w("ShivAi","Optional Whisper segment fallback",e);}
-                    if(!speech.trim().isEmpty()){statements.add(new ConversationIdentity.Utterance(seg.seconds,speech,seg.voice,seg.frames));if(usedWhisper)refined++;else fast++;}
+                    String speech=SpeechSegments.currentText(seg);boolean usedWhisper=seg.liveText!=null;
+                    if(!usedWhisper&&seg.reviewText==null&&seg.pcm!=null&&seg.pcm.isFile())try{
+                        if(whisper==null)whisper=new WhisperEngine(this);
+                        String candidate=whisper.decode(seg.pcm,SpeechSegments.decodeLanguage(job.language));
+                        if(TranscriptPolicy.accept(candidate,seg.fastText)){speech=candidate;usedWhisper=true;}
+                        else if(TranscriptPolicy.criticalConflict(candidate,seg.fastText))seg.reviewText=candidate;
+                    }catch(Exception | LinkageError e){android.util.Log.w("ShivAi","Optional Whisper segment fallback");}
+                    if(seg.reviewText!=null)alternatives=true;
+                    if(!speech.trim().isEmpty()){statements.add(new ConversationIdentity.Utterance(seg.seconds,speech,seg.voice,seg.frames,i));if(usedWhisper)refined++;else fast++;}
                     if(seg.pcm!=null)seg.pcm.delete();
                 }
-                if(!destroyed&&!cancelRefine&&refined>0)result=identifyLines(statements,job.people,job.match);
-            }catch(Throwable e){android.util.Log.w("ShivAi","Optional refinement failed",e);}
-            finally{job.segments.close();}
-            final List<Store.Line> improved=result;final String engine=fast>0?"mixed":"whisper";
+                if(!destroyed&&!cancelRefine&&(refined>0||alternatives)){
+                    result=identifyLines(statements,job.people,job.match);
+                    for(Store.Line line:result)line.reviewText=job.segments.items.get(line.segment).reviewText;
+                }
+            }catch(Exception | LinkageError e){android.util.Log.w("ShivAi","Optional refinement failed");}
+            finally{if(whisper!=null)whisper.close();job.segments.close();}
+            final List<Store.Line> improved=result;final String engine=refined==0?"vosk":fast>0?"mixed":"whisper";
             runOnUiThread(()->{
                 refining=false;if(destroyed)return;
                 if(!cancelRefine&&!improved.isEmpty()){
-                    try{long id=store.save(job.language,engine,improved);refinedSource=job.memoryId;refinedCopy=id;
-                        toast("Whisper copy saved. Your draft is still in Memories.");
-                        if(viewingMemory&&page.equals("memories")&&openMemory==job.memoryId&&job.memoryId>0){transcriptMode=false;showMemory(id);}
-                        else if(job.memoryId==0){transcriptMode=false;showMemory(id);}else if(page.equals("record"))render();
-                    }catch(Exception e){toast("Could not save refined copy.");}
-                }else{toast(cancelRefine?"Refinement cancelled.":"Refinement unavailable; the original draft is unchanged.");if(viewingMemory&&page.equals("memories")&&openMemory==job.memoryId&&job.memoryId>0){transcriptMode=false;showMemory(job.memoryId);}else if(page.equals("record"))render();}
+                    try{long id=job.memoryId;
+                        if(id==0)id=store.save(job.language,engine,improved);
+                        else if(!store.applyRefinement(id,engine,improved)){toast("Conversation was deleted.");return;}
+                        toast("Review updated. Manual edits and original words are preserved.");
+                        if((viewingMemory&&page.equals("memories")&&openMemory==job.memoryId)||job.memoryId==0){transcriptMode=false;showMemory(id);}else if(page.equals("record"))render();
+                    }catch(Exception e){toast("Could not save refinement.");}
+                }else{toast(cancelRefine?"Refinement cancelled.":"No reliable refinement found; draft unchanged.");if(viewingMemory&&page.equals("memories")&&openMemory==job.memoryId&&job.memoryId>0){transcriptMode=false;showMemory(job.memoryId);}else if(page.equals("record"))render();}
             });
         });
     }
     void stop(){if(!busy)return;running=false;sky.scatter(false);status.setText("Finishing…");recordButton.setEnabled(false);}
-    void finishCapture(String selected,String name,List<Store.Line> lines,boolean completed,double[] sample,String problem,PendingRefinement next){
-        busy=false;running=false;if(destroyed){if(next!=null)next.segments.close();return;}
-        if(name!=null){if(completed&&sample!=null){try{store.savePerson(name,sample);toast("Voice profile saved on this phone.");}catch(Exception e){toast("Could not save sample.");}}else if(problem==null)toast("Sample too short or cancelled. Speak more clearly for about 20 seconds.");page="people";render();}
+    void finishCapture(String selected,String name,List<Store.Line> lines,boolean completed,double[] sample,String problem,PendingRefinement next,long profileId,long checkpoint){
+        busy=false;running=false;if(destroyed){if(next!=null)next.segments.close();if(checkpoint>0)store.markMemory(checkpoint,"interrupted");return;}
+        if(name!=null){if(completed&&sample!=null){try{store.savePerson(name,profileId,sample);toast("Voice profile saved on this phone.");}catch(Exception e){toast("Could not save sample.");}}else if(problem==null)toast("Sample too short or cancelled. Speak more clearly for about 20 seconds.");page="people";render();}
         else if(!lines.isEmpty()){
-            try{long id=store.save(selected,"vosk",lines);offerRefinement(next,id);page="memories";transcriptMode=false;
+            try{long id=checkpoint>0?checkpoint:store.save(selected,"vosk",lines);if(checkpoint>0)store.applyRefinement(id,"vosk",lines);store.markMemory(id,completed?"complete":"interrupted");offerRefinement(next,id);page="memories";transcriptMode=false;
                 if(next!=null&&completed&&TranscriptPolicy.ACCURATE.equals(next.segments.mode))refinePending();
                 else showMemory(id);}
             catch(Exception e){if(next!=null)next.segments.close();toast("Could not save conversation.");page="record";render();}
         }else{
-            page="record";render();
+            if(checkpoint>0)store.markMemory(checkpoint,"interrupted");page="record";render();
             if(next!=null&&completed&&TranscriptPolicy.ACCURATE.equals(next.segments.mode)){offerRefinement(next,0);refinePending();}else if(next!=null){offerRefinement(next,0);new AlertDialog.Builder(this).setTitle("No draft text recognized").setMessage("Try optional local Whisper refinement? This can take time.").setPositiveButton("Refine audio",(d,w)->refinePending()).setNegativeButton("Discard",(d,w)->discardPending()).setOnCancelListener(d->discardPending()).show();}
             else if(problem==null)toast("No speech detected; nothing was saved.");
         }
@@ -328,6 +365,8 @@ public class MainActivity extends Activity {
         r.addView(text(line.displayName()+"  ·  "+String.format(Locale.US,"%02d:%02d",line.seconds/60,line.seconds%60),15,BLUE,true));
         space(r,5);r.addView(text(line.text,16,WHITE,false));
         if(line.hasCandidate()){space(r,5);r.addView(text(line.identityNote(),14,MUTED,false));}
+        if(line.originalText!=null){space(r,5);r.addView(text("Original draft: "+line.originalText,13,MUTED,false));}
+        if(line.reviewText!=null){space(r,5);r.addView(text("Alternative wording — verify names, dates or amounts: "+line.reviewText,14,BLUE,false));}
         if(editable){TextView link=text("Edit words or speaker",14,BLUE,true);link.setGravity(Gravity.CENTER_VERTICAL);link.setMinHeight(dp(48));link.setOnClickListener(v->editLine(line));r.addView(link);}parent.addView(r);
     }
     void renderNote(LinearLayout parent,Store.Line line,NoteEngine.Note note,boolean editable){
@@ -336,13 +375,14 @@ public class MainActivity extends Activity {
         space(r,6);r.addView(text(note.text,17,WHITE,true));
         space(r,7);r.addView(text(line.displayName()+"  ·  "+String.format(Locale.US,"%02d:%02d",note.seconds/60,note.seconds%60),14,WHITE,false));
         if(line.hasCandidate()){space(r,4);r.addView(text(line.identityNote(),14,MUTED,false));}
+        if(line.reviewText!=null){space(r,4);r.addView(text("Alternative wording — check transcript: "+line.reviewText,14,BLUE,false));}
         if(editable)addButton(r,button("Edit passage",false,()->editLine(line)));
         parent.addView(r);
     }
     void editLine(Store.Line l){
         LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
         EditText n=new EditText(this);n.setSingleLine();n.setHint("Speaker");
-        n.setText(l.displayName());box.addView(n);
+        n.setText(!l.hasCandidate()&&"Unknown speaker".equals(l.name)?"":l.displayName());box.addView(n);
         EditText words=new EditText(this);words.setText(l.text);words.setMaxLines(7);box.addView(words);
         CheckBox confirm=new CheckBox(this);
         confirm.setText("I confirm this speaker");confirm.setChecked(!l.hasCandidate()&&!"Unknown speaker".equals(l.name));
@@ -366,7 +406,7 @@ public class MainActivity extends Activity {
     void showMemoryList(String q){render();body.removeAllViews();header("Search results",q.isEmpty()?"All conversations":q);addButton(body,button("Back to memories",false,this::render));renderMemoryRows(body,store.memories(q));}
     void renderMemoryRows(LinearLayout parent,List<Store.Memory> memories){
         if(memories.isEmpty()){LinearLayout c=panel();c.addView(text("No conversations found",16,MUTED,false));}
-        for(Store.Memory m:memories){LinearLayout c=panel();c.addView(text(dateFormat.format(new Date(m.date)),17,WHITE,true));space(c,5);c.addView(text(m.count+" transcript segments • "+(Models.HI.equals(m.language)?"Hindi":"English")+" • "+Store.engineLabel(m.engine),14,MUTED,false));addButton(c,button("Open conversation",false,()->{transcriptMode=false;showMemory(m.id);}));}
+        for(Store.Memory m:memories){LinearLayout c=panel();c.addView(text(dateFormat.format(new Date(m.date)),17,WHITE,true));space(c,5);c.addView(text(("interrupted".equals(m.state)?"Recovered/interrupted • ":"")+m.count+" transcript segments • "+Models.label(m.language)+" • "+Store.engineLabel(m.engine),14,MUTED,false));addButton(c,button("Open conversation",false,()->{transcriptMode=false;showMemory(m.id);}));}
     }
     void appendPassages(LinearLayout c,List<Store.Line> lines,int start){
         int end=Math.min(start+30,lines.size());
@@ -375,12 +415,16 @@ public class MainActivity extends Activity {
             Button more=button("Show more",false,()->{});more.setOnClickListener(v->{c.removeView(v);appendPassages(c,lines,end);});addButton(c,more);
         }
     }
+    void appendNotes(LinearLayout c,List<NoteEngine.Note> notes,Map<Long,Store.Line> sources,int start){
+        int end=Math.min(start+30,notes.size());for(int i=start;i<end;i++){NoteEngine.Note n=notes.get(i);renderNote(c,sources.get(n.lineId),n,true);}
+        if(end<notes.size()){Button more=button("Show more notes",false,()->{});more.setOnClickListener(v->{c.removeView(v);appendNotes(c,notes,sources,end);});addButton(c,more);}
+    }
     void showMemory(long id){
         openMemory=id;page="memories";render();viewingMemory=true;body.removeAllViews();
         header(transcriptMode?"Full transcript":"Conversation notes",(transcriptMode?"Recognized words with speaker labels. ":"Selected key points, possible actions and decisions. ")+Store.engineLabel(store.memoryEngine(id))+" transcription.");
         addButton(body,button("Back to memories",false,this::render));
         if(pending!=null&&pending.memoryId==id){
-            LinearLayout refine=panel();refine.addView(text("Draft ready",17,BLUE,true));refine.addView(text("Your notes are saved. Optional offline refinement checks "+(TranscriptPolicy.BALANCED.equals(pending.segments.mode)?"up to three priority speech segments":"all retained speech")+". It can take time and creates a separate copy. Audio expires after five minutes.",14,MUTED,false));
+            LinearLayout refine=panel();refine.addView(text("Draft ready",17,BLUE,true));refine.addView(text("Your notes are saved. Offline refinement checks "+(TranscriptPolicy.BALANCED.equals(pending.segments.mode)?"up to three priority speech segments":"remaining retained speech")+". Original words and manual edits are preserved. Audio expires after five minutes.",14,MUTED,false));
             addButton(refine,button("Refine transcript",true,this::refinePending));
             addButton(refine,button("Keep draft · discard audio",false,()->{discardPending();showMemory(id);}));
         }else if(refining&&refinementSource==id){
@@ -393,26 +437,26 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(48),1);left.rightMargin=dp(6);tabs.addView(key,left);tabs.addView(raw,new LinearLayout.LayoutParams(0,dp(48),1));body.addView(tabs);
         List<Store.Line> lines=store.lines(id);LinearLayout c=panel();
         if(transcriptMode){
-            Map<String,Integer> counts=new LinkedHashMap<>();
-            for(Store.Line l:lines)if("high".equals(l.kind)&&l.hasCandidate())counts.put(l.candidate,counts.containsKey(l.candidate)?counts.get(l.candidate)+1:1);
-            for(String who:counts.keySet())if(counts.get(who)>1){
-                int count=counts.get(who);
-                addButton(c,button("Review "+count+" matches for "+who,false,()->{
+            Map<String,List<Store.Line>> groups=new LinkedHashMap<>();
+            for(Store.Line l:lines)if("high".equals(l.kind)&&l.hasCandidate()&&l.key!=null){List<Store.Line> group=groups.get(l.key);if(group==null){group=new ArrayList<>();groups.put(l.key,group);}group.add(l);}
+            for(Map.Entry<String,List<Store.Line>> g:groups.entrySet())if(g.getValue().size()>1){
+                final String keyId=g.getKey(),who=g.getValue().get(0).candidate;final List<Store.Line> group=g.getValue();
+                addButton(c,button("Review "+group.size()+" matches for "+who+" ("+keyId.replace("person:","profile ")+")",false,()->{
                     StringBuilder examples=new StringBuilder();
-                    for(Store.Line l:lines)if("high".equals(l.kind)&&who.equals(l.candidate))examples.append(l.text).append("\n\n");
+                    for(Store.Line l:group)examples.append(l.text).append("\n\n");
                     new AlertDialog.Builder(this).setTitle("Did "+who+" say all of these?").setMessage(examples)
-                        .setNegativeButton("Cancel",null).setPositiveButton("Confirm all",(d,w)->{store.confirmMatches(id,who);showMemory(id);}).show();
+                        .setNegativeButton("Cancel",null).setPositiveButton("Confirm all",(d,w)->{store.confirmMatches(id,who,keyId);showMemory(id);}).show();
                 }));
             }
             appendPassages(c,lines,0);
         }
         else if(notes==null)c.addView(text("The note model could not load. Open the full transcript to review.",15,MUTED,false));
         else{
-            List<NoteEngine.Note> extracted=new ArrayList<>();Map<Long,Store.Line> sources=new HashMap<>();Set<String> duplicates=new HashSet<>();
-            for(Store.Line l:lines){sources.put(l.id,l);for(NoteEngine.Note n:notes.notesForLine(l.id,l.seconds,l.text))if(duplicates.add(l.displayName()+"|"+n.text.toLowerCase(Locale.ROOT)))extracted.add(n);}
+            List<NoteEngine.Note> extracted=new ArrayList<>();Map<Long,Store.Line> sources=new HashMap<>();
+            for(Store.Line l:lines){sources.put(l.id,l);for(NoteEngine.Note n:notes.notesForLine(l.id,l.seconds,l.text))extracted.add(n);}
             List<NoteEngine.Note> selected=NoteEngine.select(extracted);
             if(selected.isEmpty()){c.addView(text("No clear key points found. Review the full transcript to make sure nothing important was missed.",15,MUTED,false));}
-            else {c.addView(text(selected.size()+" selected key point"+(selected.size()==1?"":"s"),19,WHITE,true));space(c,5);c.addView(text("AI-selected excerpts may omit details. Check the full transcript before acting.",14,MUTED,false));for(NoteEngine.Note n:selected)renderNote(c,sources.get(n.lineId),n,true);}
+            else {c.addView(text(selected.size()+" selected key point"+(selected.size()==1?"":"s"),19,WHITE,true));space(c,5);c.addView(text("AI-selected excerpts may omit details. Check the full transcript before acting.",14,MUTED,false));appendNotes(c,selected,sources,0);}
         }
         if(onlineTools&&!transcriptMode){
             LinearLayout reviews=panel();reviews.addView(text("Optional AI review",19,WHITE,true));space(reviews,6);
@@ -513,7 +557,7 @@ public class MainActivity extends Activity {
     }
     void settingsPage(){
         header("Settings","Privacy, language and device compatibility.");
-        LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("All modes show live Vosk text and save notes first. Balanced offers up to three priority speech segments for optional Whisper refinement; Accurate runs Whisper automatically after you stop. Your draft stays available. Fast uses Vosk alone. Hindi and English models are included.",14,MUTED,false));addButton(c,button("Select language",false,this::selectLanguage));addButton(c,button("Select speech engine",false,this::selectEngine));
+        LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("Vosk supplies immediate text. Accurate checks speech with local Whisper during recording and completes remaining clips after Stop. Balanced offers up to three priority clips for optional refinement. Original words stay available. Fast uses Vosk alone. Hindi and English models are included. Auto language uses an English live draft and experimental Whisper language detection; code-switch accuracy is not guaranteed.",14,MUTED,false));addButton(c,button("Select language",false,this::selectLanguage));addButton(c,button("Select speech engine",false,this::selectEngine));
         LinearLayout intelligence=panel();intelligence.addView(text("Local note intelligence",19,WHITE,true));space(intelligence,7);intelligence.addView(text(notes==null?"Note classifier unavailable.":"A compact bilingual classifier selects important excerpts, possible decisions and tasks. The full transcript stays accessible. This is extractive, not a generative LLM.",14,MUTED,false));
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
@@ -529,6 +573,7 @@ public class MainActivity extends Activity {
         if(!page.equals("record")){go("record");return;}
         super.onBackPressed();
     }
-    @Override protected void onPause(){super.onPause();if(busy)running=false;if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();}
+    @Override protected void onPause(){super.onPause();if(busy){interruptedByPause=true;running=false;}if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();}
     @Override protected void onDestroy(){destroyed=true;running=false;if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";super.onDestroy();}
 }
+
