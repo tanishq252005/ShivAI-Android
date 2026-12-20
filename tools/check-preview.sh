@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 apk=app/build/outputs/apk/debug/app-debug.apk
 pkg=com.shivai.memory.preview
 adb install -r "$apk"
@@ -13,3 +13,7 @@ grep -q 'Start recording' /tmp/preview.xml
 adb shell dumpsys package "$pkg" > /tmp/preview-package
 grep -q android.permission.RECORD_AUDIO /tmp/preview-package
 if grep -q android.permission.INTERNET /tmp/preview-package; then exit 1; fi
+adb shell am force-stop "$pkg"
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w "$pkg.test/com.shivai.memory.PreviewSmoke" | tee /tmp/shivai-smoke.log
+grep -q 'SHIVAI_SMOKE_PASS' /tmp/shivai-smoke.log

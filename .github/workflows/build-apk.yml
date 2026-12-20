@@ -7,8 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
 
     steps:
       - name: Checkout source
@@ -24,7 +24,13 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;28.2.13676358" "cmake;3.22.1"
+          for package in "platforms;android-35" "build-tools;35.0.0" "platform-tools" "cmake;3.22.1" "ndk;28.2.13676358"; do
+            for attempt in 1 2 3; do
+              if "$SDKMANAGER" "$package"; then break; fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+              sleep $((attempt * 10))
+            done
+          done
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -55,7 +61,7 @@ jobs:
           java -cp /tmp/shivai-test com.shivai.memory.LiveDraftTest
 
       - name: Build APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

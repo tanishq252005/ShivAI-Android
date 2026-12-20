@@ -13,7 +13,7 @@ gradle :app:assembleDebug --no-daemon
 bash tools/check-preview.sh
 ```
 
-The last command requires a connected test emulator. The workflow checks Java logic, mock providers, APK compilation, emulator installation, initial screen and permissions. Check that all steps pass before relying on a build. CI debug signing may differ between builds.
+The last command requires a connected test emulator. The workflow checks Java logic, mock providers, APK compilation, emulator installation, initial screen, permissions, SQLite edits and search, both Vosk model initializations, Silero and CAM++ initialization and Whisper JNI inference on silence. Check that all steps pass before relying on a build. CI debug signing may differ between builds.
 
 ## Expected behavior
 
