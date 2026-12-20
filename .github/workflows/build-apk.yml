@@ -80,9 +80,38 @@ jobs:
           path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
-      - name: Reclaim generated build cache for emulator
+      - name: Upload instrumented tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShivAi-Android-instrumented-tests
+          path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+
+  android-qa:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout QA scripts
+        uses: actions/checkout@v5
+
+      - name: Download exact preview APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ShivAi-Android-v0.9.1-debug-apk
+          path: app/build/outputs/apk/debug
+
+      - name: Download exact instrumented test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ShivAi-Android-instrumented-tests
+          path: app/build/outputs/apk/androidTest/debug
+
+      - name: Free unused preinstalled SDK native toolchains
         run: |
-          rm -rf app/.cxx app/build/intermediates
+          # This fresh hosted runner installs and tests APKs, and never compiles native code.
+          # Remove only the runner's unused Android NDK toolchains, outside the checked-out project.
+          if [ -d "$ANDROID_HOME/ndk" ]; then sudo rm -rf "$ANDROID_HOME/ndk"; fi
           df -h "$HOME"
 
       - name: Enable Android emulator acceleration
@@ -96,9 +125,8 @@ jobs:
         with:
           api-level: 36
           arch: x86_64
-          disk-size: 2048M
-          ram-size: 2048M
-          emulator-boot-timeout: 240
+          ram-size: 2560M
+          emulator-boot-timeout: 300
           disable-animations: true
           script: bash tools/check-preview.sh
 

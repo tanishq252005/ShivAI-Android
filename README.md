@@ -33,7 +33,7 @@ The test-only english-fixture.pcm is 16-bit little-endian mono audio at 16 kHz, 
 ## Preparing the commercial release
 
 The release candidate targets API 36 and retains application ID com.shivai.memory.
-The preview remains com.shivai.memory.preview. CI builds an unsigned release AAB and runs separate Android runtime smoke tests. A bundle is a build artifact only, even if compilation succeeds. Verify the workflow completes successfully before using it. This bundle needs the owner's upload key, Play Console account and final release verification. Do not submit the debug package. Keep signing credentials out of the repository. The owner should retain a secure backup of their release credentials.
+The preview remains com.shivai.memory.preview. CI builds the unsigned release AAB and preview/test APKs on one runner. A fresh Android QA runner installs those exact APKs and runs runtime smoke tests. A bundle is a build artifact only, even if compilation succeeds. Verify the workflow completes successfully before using it. This bundle needs the owner's upload key, Play Console account and final release verification. Do not submit the debug package. Keep signing credentials out of the repository. The owner should retain a secure backup of their release credentials.
 
 Before submission verify the Play Console's current target API and native page-size requirements, the maximum download size per device, and the privacy / Data safety disclosures against the exact release bundle. Test real microphones, English and Hindi acoustics, name confirmation, storage limits, battery and low-memory performance. Keep recordings consent-based. For a public release, verify redistribution terms for every bundled component and the specific CAM++ model weights. 
 
