@@ -15,9 +15,9 @@ final class LiveWhisper {
         context=ctx.getApplicationContext();this.language=language;
         worker=new Thread(this::work,"shivai-live-whisper");worker.setPriority(Thread.NORM_PRIORITY-1);worker.start();
     }
-    void offer(SpeechSegments.Segment s){if(!sealed&&!failed&&s!=null&&s.pcm!=null)queue.offer(s);}
+    boolean offer(SpeechSegments.Segment s){return !sealed&&!failed&&s!=null&&s.pcm!=null&&queue.offer(s);}
     void seal(){sealed=true;queue.clear();}
-    void await() throws InterruptedException {worker.join();}
+    boolean await(long timeoutMs) throws InterruptedException {worker.join(timeoutMs);return !worker.isAlive();}
     private void work(){
         WhisperEngine engine=null;
         try{
@@ -26,13 +26,13 @@ final class LiveWhisper {
                 if(s==null||sealed)continue;
                 try{
                     if(engine==null)engine=new WhisperEngine(context);
-                    String candidate=engine.decode(s.pcm,SpeechSegments.decodeLanguage(language));
+                    String candidate=engine.decode(s.pcm,SpeechSegments.decodeLanguage(language),true,60000);
                     if(TranscriptPolicy.accept(candidate,s.fastText))s.liveText=candidate;
                     else if(TranscriptPolicy.criticalConflict(candidate,s.fastText))s.reviewText=candidate;
                 }catch(Exception | LinkageError e){
                     s.liveError=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
                     android.util.Log.w("ShivAi","Live speech refinement skipped: "+s.liveError);
-                    if(engine==null)failed=true;
+                    if(engine==null||s.liveError.contains("timed out"))failed=true;
                 }finally{s.liveDone=true;}
                 if(failed)break;
             }

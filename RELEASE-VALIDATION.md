@@ -7,7 +7,7 @@ The app is an offline-first memory assistant for consenting conversations. A gre
 - Check the initial recorder control, navigation to People, Memories and Settings, database migration and storage operations.
 - Check known and unknown speakers with synthetic vectors, near-ties, duplicate display names, contradictory self-introductions and user-confirmed edits.
 - Check consent-isolated profile export/import, wrong keys, changed ciphertext, truncated and oversized files. No raw audio included.
-- Check English/Hindi Vosk initialization, English synthetic speech, silence/speech detection and repeatable CAM++ vectors, and local Whisper decoding on the emulator.
+- Check English/Hindi Vosk initialization, English synthetic speech (reference WER <=35% and correct self-introduction name in Whisper, report Vosk draft WER separately), silence/speech detection and repeatable CAM++ vectors, and local Whisper decoding on the emulator.
 - Record load/decode duration, emulator logs and screenshot. Never infer physical-device accuracy from synthetic tests.
 
 ## Consented external device testing (not completed)

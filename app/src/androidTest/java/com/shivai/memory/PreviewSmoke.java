@@ -22,6 +22,37 @@ import java.util.Arrays;
 
 /** Runs only in the CI test APK against a freshly installed preview. */
 public final class PreviewSmoke extends Instrumentation {
+    private static final String REFERENCE="My name is Rahul. I will send the report on Monday.";
+    private byte[] fixture(String name)throws java.io.IOException{
+        try(InputStream in=getContext().getAssets().open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buffer=new byte[4096];int n;
+            while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+            return out.toByteArray();
+        }
+    }
+    private String voskFixture(Recognizer recognizer,byte[] sample)throws Exception{
+        recognizer.reset();StringBuilder output=new StringBuilder();
+        for(int start=0;start<sample.length;start+=3200){
+            byte[] chunk=Arrays.copyOfRange(sample,start,Math.min(sample.length,start+3200));
+            if(recognizer.acceptWaveForm(chunk,chunk.length))output.append(new JSONObject(recognizer.getResult()).optString("text")).append(" ");
+        }
+        return output.append(new JSONObject(recognizer.getFinalResult()).optString("text")).toString().trim();
+    }
+    private String whisperFixture(Context ctx,LiveWhisper live,String name,byte[] audio)throws Exception{
+        File pcm=new File(ctx.getCacheDir(),name);
+        try{
+            try(FileOutputStream out=new FileOutputStream(pcm)){out.write(audio);}
+            SpeechSegments.Segment clip=new SpeechSegments.Segment(pcm,0,"",null,0,0,0,0);
+            long start=android.os.SystemClock.elapsedRealtime();
+            require(live.offer(clip),"Whisper worker did not accept fixture");
+            while(!clip.liveDone&&android.os.SystemClock.elapsedRealtime()-start<120000)android.os.SystemClock.sleep(100);
+            require(clip.liveDone,"Live Whisper did not complete before QA deadline");
+            require(clip.liveError==null,"Live Whisper error: "+clip.liveError);
+            String result=clip.liveText==null?"":clip.liveText;
+            Log.i("ShivAiSmoke","Whisper "+name+" synthetic text="+result+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-start));
+            return result;
+        }finally{pcm.delete();}
+    }
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         start();
@@ -152,14 +183,9 @@ public final class PreviewSmoke extends Instrumentation {
 
             }
             byte[] silence = new byte[64000];
-            byte[] sample;
-            try (InputStream in = getContext().getAssets().open("english-fixture.pcm");
-                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[4096];
-                int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                sample = out.toByteArray();
-            }
+            byte[] sample=fixture("english-fixture.pcm");
+            byte[] reference=fixture("english-reference.pcm");
+            require(reference.length>32000,"Reference speech asset present");
             require(sample.length > 32000, "English speech fixture");
             for (String language : new String[]{"en-in", "hi-in"}) {
                 long loadStart=android.os.SystemClock.elapsedRealtime();
@@ -171,17 +197,14 @@ public final class PreviewSmoke extends Instrumentation {
                         recognizer.acceptWaveForm(silence, silence.length);
                         require(recognizer.getFinalResult() != null, "Vosk result for "+language);
                         if ("en-in".equals(language)) {
-                            recognizer.reset();long decodeStart=android.os.SystemClock.elapsedRealtime();
-                            StringBuilder utterances = new StringBuilder();
-                            for (int start=0; start<sample.length; start+=3200) {
-                                byte[] chunk = Arrays.copyOfRange(sample,start,Math.min(sample.length,start+3200));
-                                if (recognizer.acceptWaveForm(chunk,chunk.length))
-                                    utterances.append(new JSONObject(recognizer.getResult()).optString("text")).append(" ");
-                            }
-                            utterances.append(new JSONObject(recognizer.getFinalResult()).optString("text"));
-                            String recognized = utterances.toString().toLowerCase(Locale.ROOT);
+                            long decodeStart=android.os.SystemClock.elapsedRealtime();
+                            String recognized=voskFixture(recognizer,sample).toLowerCase(Locale.ROOT);
                             Log.i("ShivAiSmoke","Vosk synthetic fixture: "+recognized+" decode_ms="+(android.os.SystemClock.elapsedRealtime()-decodeStart)+" audio_ms="+sample.length/32);
-                            require(recognized.contains("report") || recognized.contains("monday"), "Vosk English speech fixture keywords: "+recognized);
+                            require(recognized.contains("report") && recognized.contains("monday"),"Vosk English fixture keywords: "+recognized);
+                            decodeStart=android.os.SystemClock.elapsedRealtime();
+                            String draft=voskFixture(recognizer,reference);
+                            NameDetector.Intro intro=NameDetector.find(draft);
+                            Log.i("ShivAiSmoke","Vosk reference WER="+SpeechAccuracy.wordErrorRate(REFERENCE,draft)+" name_correct="+(intro!=null&&"Rahul".equalsIgnoreCase(intro.name))+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-decodeStart)+" text="+draft);
                         }
                     } finally { recognizer.close(); }
                 } finally { model.close(); }
@@ -201,23 +224,19 @@ public final class PreviewSmoke extends Instrumentation {
                 require(repeated.vector!=null&&SpeakerMath.cosine(speech.vector,repeated.vector)>.95,"repeatable same-fixture CAM++ embedding");
                 Log.i("ShivAiSmoke","CAM++ same synthetic fixture similarity="+SpeakerMath.cosine(speech.vector,repeated.vector));
             }
-            File pcm = new File(ctx.getCacheDir(), "smoke-silence.pcm");
-            try {
-                try (FileOutputStream out = new FileOutputStream(pcm)) { out.write(sample); }
-                SpeechSegments.Segment clip=new SpeechSegments.Segment(pcm,0,"",null,0,0,0,0);
-                LiveWhisper live=new LiveWhisper(ctx,Models.EN);
-                try{
-                    long liveStart=android.os.SystemClock.elapsedRealtime();live.offer(clip);
-                    long until=android.os.SystemClock.elapsedRealtime()+120000;
-                    while(!clip.liveDone&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(100);
-                    require(clip.liveDone,"Live Whisper did not complete before QA deadline");
-                    require(clip.liveError==null,"Live Whisper error: "+clip.liveError);
-                    String recognized=clip.liveText==null?"":clip.liveText.toLowerCase(Locale.ROOT);
-                    Log.i("ShivAiSmoke","Live Whisper synthetic fixture: "+recognized+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-liveStart));
-                    require(recognized.contains("report") || recognized.contains("monday"),"Live Whisper worker synthetic fixture keywords: "+recognized);
-                }finally{live.seal();live.await();}
-            } finally { pcm.delete(); }
-            result.putString("stream", "\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixture, Silero, CAM++, live Whisper JNI\n");
+            LiveWhisper live=new LiveWhisper(ctx,Models.EN);
+            try{
+                String referenceText=whisperFixture(ctx,live,"smoke-reference.pcm",reference);
+                double wer=SpeechAccuracy.wordErrorRate(REFERENCE,referenceText);
+                NameDetector.Intro intro=NameDetector.find(referenceText);
+                boolean nameCorrect=intro!=null&&"Rahul".equalsIgnoreCase(intro.name);
+                Log.i("ShivAiSmoke","Whisper reference WER="+wer+" name_correct="+nameCorrect);
+                require(wer<=.35,"Whisper synthetic reference WER exceeded 35%: "+wer);
+                require(nameCorrect,"Whisper synthetic introduction did not extract Rahul");
+                String recognized=whisperFixture(ctx,live,"smoke-original.pcm",sample).toLowerCase(Locale.ROOT);
+                require(recognized.contains("report")&&recognized.contains("monday"),"Whisper original fixture keywords: "+recognized);
+            }finally{live.seal();require(live.await(70000),"Whisper worker did not exit after sealing");}
+            result.putString("stream", "\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixtures and reference WER/name, Silero, CAM++, live Whisper JNI\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);

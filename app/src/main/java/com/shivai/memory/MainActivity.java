@@ -500,19 +500,25 @@ public class MainActivity extends Activity {
             List<Store.Line> result=Collections.emptyList();int refined=0,fast=0,failedClips=0;boolean alternatives=false;
             WhisperEngine whisper=null;
             try{
-                if(job.worker!=null){job.worker.seal();job.worker.await();}
+                long deadline=android.os.SystemClock.elapsedRealtime()+90000;
+                boolean available=true;
+                if(job.worker!=null){job.worker.seal();available=job.worker.await(20000);}
                 List<ConversationIdentity.Utterance> statements=new ArrayList<>();
                 for(int i=0;i<job.segments.items.size();i++){
                     SpeechSegments.Segment seg=job.segments.items.get(i);
                     if(destroyed||cancelRefine)break;
                     String speech=SpeechSegments.currentText(seg);boolean usedWhisper=seg.liveText!=null;
                     if(seg.liveError!=null)failedClips++;
-                    if(!usedWhisper&&seg.reviewText==null&&seg.liveError==null&&seg.pcm!=null&&seg.pcm.isFile())try{
+                    if(!usedWhisper&&seg.reviewText==null&&seg.liveError==null&&seg.pcm!=null&&seg.pcm.isFile()){
+                        long remaining=deadline-android.os.SystemClock.elapsedRealtime();
+                        if(!available||remaining<1000){failedClips++;}
+                        else try{
                         if(whisper==null)whisper=new WhisperEngine(this);
-                        String candidate=whisper.decode(seg.pcm,SpeechSegments.decodeLanguage(job.language));
+                        String candidate=whisper.decode(seg.pcm,SpeechSegments.decodeLanguage(job.language),false,(int)Math.min(remaining,60000));
                         if(TranscriptPolicy.accept(candidate,seg.fastText)){speech=candidate;usedWhisper=true;}
                         else if(TranscriptPolicy.criticalConflict(candidate,seg.fastText))seg.reviewText=candidate;
-                    }catch(Exception | LinkageError e){failedClips++;android.util.Log.w("ShivAi","Optional Whisper segment fallback");}
+                    }catch(Exception | LinkageError e){failedClips++;if(whisper==null||(e.getMessage()!=null&&e.getMessage().contains("timed out")))available=false;android.util.Log.w("ShivAi","Optional Whisper segment fallback");}
+                    }
                     if(seg.reviewText!=null)alternatives=true;
                     if(!speech.trim().isEmpty()){statements.add(new ConversationIdentity.Utterance(seg.seconds,speech,seg.voice,seg.frames,i));if(usedWhisper)refined++;else fast++;}
                     if(seg.pcm!=null)seg.pcm.delete();

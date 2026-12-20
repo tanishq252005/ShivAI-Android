@@ -1,6 +1,11 @@
-# ShivAi 0.9.5 — core reliability preview
+# ShivAi 0.9.6 — core reliability preview
 
 This is an experimental offline build, not a commercial release. The preview package `com.shivai.memory.preview` remains separate from production. It has no Internet permission. Never upload raw conversations or voice embeddings.
+
+## Changes from 0.9.5
+* QA evidence from 0.9.5 showed Android System UI became unresponsive over the recorder. The test now recognizes that specific OS dialog and tries Wait; it still requires the real, enabled recorder button afterward and fails on app ANRs.
+* Short explicit-language Whisper clips use a reduced encoder context; automatic language detection retains the model context. One inference context at a time, bounded post-stop wait and a 90-second refinement scheduling budget protect the saved draft. Native cancellation remains cooperative; exact runtime and accuracy require measurement.
+* Run a fixed reference sentence (synthetic English audio), report Vosk and Whisper word error rates, require Whisper <=35% WER and exact extracted self-introduction name, and retain the earlier speech fixture. No inference about real-world audio accuracy from this synthetic test.
 
 ## Changes from 0.9.4
 * The infinity mark scatters across the full recorder window, behind the accessible controls. Low-RAM and power-saving devices minimize the animation, and system disabled-animation settings are respected.

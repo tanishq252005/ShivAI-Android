@@ -14,19 +14,36 @@ trap capture_evidence EXIT
 adb install -r "$apk"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
+# Let System UI settle after a cold emulator boot before the app launch.
+sleep 8
 adb shell am start -W -n "$pkg/com.shivai.memory.MainActivity" | tee "$qa/launch.txt"
 # Startup / system overlays may take time in a loaded CI emulator.
 # Explicitly require the actual recorder CTA, not just that the process exists.
 visible=0
-for try in $(seq 1 8); do
+recoveries=0
+for try in $(seq 1 10); do
   sleep 2
   adb shell pidof "$pkg" || { echo "Recorder process not running"; exit 1; }
   adb shell uiautomator dump /sdcard/preview.xml || continue
   adb pull /sdcard/preview.xml "$qa/ui.xml" || continue
-  if grep -Fq 'text="Start recording"' "$qa/ui.xml" && grep -Fq '/recorder_start"' "$qa/ui.xml"; then
+  screen=$(python3 tools/ui_gate.py "$qa/ui.xml") || continue
+  if [ "$screen" = RECORDER_READY ]; then
     visible=1; break
   fi
-  echo "Recorder CTA not visible on attempt $try"
+  if [[ "$screen" == SYSTEM_UI_WAIT* ]] && [ "$recoveries" -lt 3 ]; then
+    recoveries=$((recoveries+1))
+    cp "$qa/ui.xml" "$qa/system-ui-anr-$recoveries.xml"
+    adb exec-out screencap -p > "$qa/system-ui-anr-$recoveries.png" || true
+    read -r _ x y <<< "$screen"
+    echo "::warning::Android System UI ANR blocked recorder; choosing Wait ($recoveries/3)."
+    adb shell input tap "$x" "$y"
+    sleep 6
+  elif [ "$screen" = APP_OR_OTHER_ANR ]; then
+    echo "::error::An app or other process ANR blocked recorder; not dismissing it."
+    exit 1
+  else
+    echo "Recorder CTA not visible on attempt $try ($screen)"
+  fi
 done
 capture_evidence
 if [ "$visible" != 1 ]; then
@@ -39,6 +56,6 @@ if grep -Fq android.permission.INTERNET "$qa/package.txt"; then echo "::error::O
 adb shell am force-stop "$pkg"
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w "$pkg.test/com.shivai.memory.PreviewSmoke" | tee "$qa/android-smoke.log"
-adb logcat -d -s ShivAiSmoke:I > "$qa/speech-results.log"
+adb logcat -d -s ShivAiSmoke:I ShivAiWhisper:I ShivAi:W > "$qa/speech-results.log"
 grep -Fq 'SHIVAI_SMOKE_PASS' "$qa/android-smoke.log" || { echo "::error::Runtime smoke failed; see android-smoke.log"; exit 1; }
 if grep -Fq 'SHIVAI_SMOKE_FAIL' "$qa/android-smoke.log"; then exit 1; fi
