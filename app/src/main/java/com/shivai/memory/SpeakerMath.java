@@ -13,6 +13,19 @@ final class SpeakerMath {
         double dot=0,aa=0,bb=0;for(int i=0;i<a.length;i++){if(Double.isNaN(a[i])||Double.isInfinite(a[i])||Double.isNaN(b[i])||Double.isInfinite(b[i]))return -1;dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}
         double norm=Math.sqrt(aa)*Math.sqrt(bb);return norm>1e-12?Math.max(-1,Math.min(1,dot/norm)):-1;
     }
+    /** More than one independent sample should support a profile match; a
+     * single outlying enrollment should not dominate the entire profile. */
+    static double profileSimilarity(double[] voice,java.util.List<double[]> samples){
+        double first=-1,second=-1;int count=0;
+        if(samples==null)return -1;
+        for(double[] sample:samples){
+            if(sample==null||voice==null||sample.length!=voice.length)continue;
+            double score=cosine(voice,sample);if(score<0)score=0;
+            count++;if(score>first){second=first;first=score;}else if(score>second)second=score;
+        }
+        if(count==0)return -1;
+        return count==1?first:(.65*first+.35*second);
+    }
     static int tier(double best,double second,int frames){
         // These are research thresholds, not calibrated identity probabilities.
         if(frames>=100&&best>=.78&&best-second>=.12)return 2;

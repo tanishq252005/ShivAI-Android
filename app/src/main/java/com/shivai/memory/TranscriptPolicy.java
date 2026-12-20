@@ -21,11 +21,12 @@ final class TranscriptPolicy {
     static boolean criticalConflict(String proposed,String original){
         if(proposed==null||proposed.trim().isEmpty()||original==null||original.trim().isEmpty())return false;
         NameDetector.Intro before=NameDetector.find(original),after=NameDetector.find(proposed);
-        if(before!=null&&after!=null&&!before.name.equalsIgnoreCase(after.name))return true;
+        if(before!=null&&(after==null||!before.name.equalsIgnoreCase(after.name)))return true;
         return !tokens(original).equals(tokens(proposed));
     }
     static boolean accept(String text,String original){
         if(text==null||criticalConflict(text,original))return false;
+        if(original==null)original="";
         String t=text.trim().toLowerCase(Locale.ROOT);
         if(t.isEmpty()||!t.matches("(?s).*\\p{L}.*")||t.matches("(?s)^[\\[(].*[\\])]$"))return false;
         if(t.matches("(?s).*(?:thanks? for watching|please subscribe|subtitles by|amara\\.org).*")

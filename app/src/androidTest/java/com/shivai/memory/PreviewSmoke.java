@@ -3,6 +3,11 @@ package com.shivai.memory;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.view.View;
+import java.util.concurrent.atomic.AtomicReference;
 import android.os.Bundle;
 import android.util.Log;
 import org.vosk.Model;
@@ -26,11 +31,58 @@ public final class PreviewSmoke extends Instrumentation {
         if (!pass) throw new AssertionError(message);
     }
 
+    /** Exercise navigation and UI wiring on the exact installed APK. */
+    private void checkNavigation(Context ctx)throws Throwable{
+        Activity activity=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        AtomicReference<Throwable> error=new AtomicReference<>();
+        try{
+            runOnMainSync(()->{
+                try{
+                    require(activity.findViewById(R.id.recorder_start)!=null,"recorder button wired");
+                    click(activity,R.id.nav_people);
+                    require(activity.findViewById(R.id.people_register)!=null,"people registration control");
+                    require(activity.findViewById(R.id.people_import)!=null,"profile import control");
+                    click(activity,R.id.nav_memories);
+                    require(activity.findViewById(R.id.memory_search)!=null,"memory search control");
+                    click(activity,R.id.nav_settings);
+                    require(activity.findViewById(R.id.settings_language)!=null,"language control");
+                    click(activity,R.id.nav_record);
+                    require(activity.findViewById(R.id.recorder_start)!=null,"record navigation returns home");
+                }catch(Throwable t){error.set(t);}
+            });
+            if(error.get()!=null)throw error.get();
+        }finally{runOnMainSync(activity::finish);}
+    }
+    private void click(Activity activity,int id){
+        View view=activity.findViewById(id);
+        require(view!=null&&view.isEnabled()&&view.performClick(),"navigation control "+id);
+    }
+    private void checkMigration(Store store){
+        // Isolated in-memory database at the older schema; no real profiles.
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)){
+            db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,vector TEXT NOT NULL)");
+            db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY,memory_id INTEGER,seconds INTEGER,text TEXT,name TEXT,candidate TEXT,candidate_kind TEXT)");
+            db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY,date INTEGER,language TEXT,engine TEXT)");
+            db.execSQL("INSERT INTO people VALUES (7,'Migration fixture','[]')");
+            db.execSQL("INSERT INTO memories VALUES (9,1,'en-in','vosk')");
+            db.execSQL("INSERT INTO lines VALUES (10,9,0,'Original text','Confirmed speaker',NULL,NULL)");
+            store.onUpgrade(db,5,7);
+            try(Cursor c=db.rawQuery("SELECT id,name,source FROM people",null)){
+                require(c.moveToFirst()&&c.getLong(0)==7&&"local".equals(c.getString(2)),"old profile preserved");
+            }
+            try(Cursor c=db.rawQuery("SELECT text,edited,segment_index FROM lines",null)){
+                require(c.moveToFirst()&&"Original text".equals(c.getString(0))&&c.getInt(1)==1&&c.getInt(2)==-1,"old confirmed transcript preserved");
+            }
+            try(Cursor c=db.rawQuery("SELECT state FROM memories",null)){require(c.moveToFirst()&&"complete".equals(c.getString(0)),"old memory preserved");}
+        }
+    }
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
             Context ctx = getTargetContext();
+            checkNavigation(ctx);
             try (Store store = new Store(ctx)) {
+                checkMigration(store);
                 long memory = store.save("en-in", "vosk", Arrays.asList(
                     new Store.Line(0, 0, "We will meet Monday", "Unknown speaker", "Riya", "high"),
                     new Store.Line(0, 3, "Send the report", "Unknown speaker", "Riya", "high")));
@@ -42,6 +94,15 @@ public final class PreviewSmoke extends Instrumentation {
                 require("We will meet Tuesday".equals(store.lines(memory).get(0).text), "corrected passage");
                 require(!store.memories("Tuesday").isEmpty(), "search corrected passage");
                 store.deleteMemory(memory);
+                Store.Line checked=new Store.Line(0,0,"The report is ready","Unknown speaker",null,null);
+                checked.segment=0;checked.originalText="the report ready";
+                long saved=store.save("en-in","mixed",Arrays.asList(checked));
+                require("the report ready".equals(store.lines(saved).get(0).originalText),"original retained on first save");
+                Store.Line secondCheck=new Store.Line(0,0,"The report is ready.","Unknown speaker",null,null);
+                secondCheck.segment=0;secondCheck.originalText="different draft";
+                require(store.applyRefinement(saved,"whisper",Arrays.asList(secondCheck)),"second refinement");
+                require("the report ready".equals(store.lines(saved).get(0).originalText),"first original retained across checks");
+                store.deleteMemory(saved);
                 require(store.lines(memory).isEmpty(), "delete conversation");
                 double[] a=new double[512],b=new double[512];a[0]=1;b[1]=1;
                 long p1=store.savePerson("Same name",a),p2=store.savePerson("Same name",b);
@@ -94,14 +155,16 @@ public final class PreviewSmoke extends Instrumentation {
             }
             require(sample.length > 32000, "English speech fixture");
             for (String language : new String[]{"en-in", "hi-in"}) {
+                long loadStart=android.os.SystemClock.elapsedRealtime();
                 Model model = new Model(Models.unpack(ctx, language).getAbsolutePath());
+                Log.i("ShivAiSmoke","Vosk "+language+" load_ms="+(android.os.SystemClock.elapsedRealtime()-loadStart));
                 try {
                     Recognizer recognizer = new Recognizer(model, 16000f);
                     try {
                         recognizer.acceptWaveForm(silence, silence.length);
                         require(recognizer.getFinalResult() != null, "Vosk result for "+language);
                         if ("en-in".equals(language)) {
-                            recognizer.reset();
+                            recognizer.reset();long decodeStart=android.os.SystemClock.elapsedRealtime();
                             StringBuilder utterances = new StringBuilder();
                             for (int start=0; start<sample.length; start+=3200) {
                                 byte[] chunk = Arrays.copyOfRange(sample,start,Math.min(sample.length,start+3200));
@@ -110,7 +173,7 @@ public final class PreviewSmoke extends Instrumentation {
                             }
                             utterances.append(new JSONObject(recognizer.getFinalResult()).optString("text"));
                             String recognized = utterances.toString().toLowerCase(Locale.ROOT);
-                            Log.i("ShivAiSmoke","Vosk synthetic fixture: "+recognized);
+                            Log.i("ShivAiSmoke","Vosk synthetic fixture: "+recognized+" decode_ms="+(android.os.SystemClock.elapsedRealtime()-decodeStart)+" audio_ms="+sample.length/32);
                             require(recognized.contains("report") || recognized.contains("monday"), "Vosk English speech fixture keywords: "+recognized);
                         }
                     } finally { recognizer.close(); }
@@ -126,6 +189,10 @@ public final class PreviewSmoke extends Instrumentation {
                 LocalVoice.Features speech = voice.finish();
                 require(speech.vadAvailable && speech.speechSamples >= 16000, "Silero speech detected");
                 require(speech.vector != null && speech.vector.length == 512, "CAM++ speech embedding");
+                voice.append(sample,sample.length);
+                LocalVoice.Features repeated=voice.finish();
+                require(repeated.vector!=null&&SpeakerMath.cosine(speech.vector,repeated.vector)>.95,"repeatable same-fixture CAM++ embedding");
+                Log.i("ShivAiSmoke","CAM++ same synthetic fixture similarity="+SpeakerMath.cosine(speech.vector,repeated.vector));
             }
             File pcm = new File(ctx.getCacheDir(), "smoke-silence.pcm");
             try {
@@ -133,15 +200,15 @@ public final class PreviewSmoke extends Instrumentation {
                 SpeechSegments.Segment clip=new SpeechSegments.Segment(pcm,0,"",null,0,0,0,0);
                 LiveWhisper live=new LiveWhisper(ctx,Models.EN);
                 try{
-                    live.offer(clip);
+                    long liveStart=android.os.SystemClock.elapsedRealtime();live.offer(clip);
                     long until=android.os.SystemClock.elapsedRealtime()+120000;
                     while(clip.liveText==null&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(100);
                     String recognized=clip.liveText==null?"":clip.liveText.toLowerCase(Locale.ROOT);
-                    Log.i("ShivAiSmoke","Live Whisper synthetic fixture: "+recognized);
+                    Log.i("ShivAiSmoke","Live Whisper synthetic fixture: "+recognized+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-liveStart));
                     require(recognized.contains("report") || recognized.contains("monday"),"Live Whisper worker synthetic fixture keywords: "+recognized);
                 }finally{live.seal();live.await();}
             } finally { pcm.delete(); }
-            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixture, Silero, CAM++, live Whisper JNI\n");
+            result.putString("stream", "\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixture, Silero, CAM++, live Whisper JNI\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);

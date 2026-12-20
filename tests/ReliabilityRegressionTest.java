@@ -29,6 +29,14 @@ public final class ReliabilityRegressionTest {
         check("person:2".equals(result.get(1).key),"same-name second identity");
         check(result.get(2).name==null,"near tie must remain unknown");
         varSameNameAlias();
+        List<ConversationIdentity.Identity> disputed=ConversationIdentity.identify(Arrays.asList(
+            new ConversationIdentity.Utterance(0,"My name is Riya",new double[]{1,0},300),
+            new ConversationIdentity.Utterance(2,"My name is Priya",new double[]{1,0},300),
+            new ConversationIdentity.Utterance(4,"Send the report",new double[]{1,0},300)),Collections.emptyList(),true);
+        check("intro_conflict".equals(disputed.get(0).kind)&&"intro_conflict".equals(disputed.get(1).kind),"contradicting self-introductions require review");
+        check(disputed.get(2).name==null,"conflicting names must not propagate");
+        name("Hi I am speaking to you",null);
+        name("I am recording the meeting",null);
         List<ConversationIdentity.Identity> anonymous=ConversationIdentity.identify(Arrays.asList(
             new ConversationIdentity.Utterance(0,"first",new double[]{1,0},300),
             new ConversationIdentity.Utterance(2,"second",new double[]{0,1},300),

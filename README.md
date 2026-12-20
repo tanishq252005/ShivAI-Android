@@ -1,6 +1,12 @@
-# ShivAi 0.9.3 — core reliability preview
+# ShivAi 0.9.4 — core reliability preview
 
 This is an experimental offline build, not a commercial release. The preview package `com.shivai.memory.preview` remains separate from production. It has no Internet permission. Never upload raw conversations or voice embeddings.
+
+## Changes from 0.9.3
+* Voice enrollment no longer loads the speech-to-text model. It checks multiple 5-second sections for sufficient speech and consistent CAM++ vectors; adding to an existing profile checks agreement and confusing alternatives. These research thresholds are not yet calibrated on real speakers.
+* Speaker comparisons use multiple sample evidence rather than relying exclusively on the single best score. Contradictory self-introductions and enrolled-name conflicts remain unconfirmed instead of propagating a name. Live and checkpoint attribution use the full session context.
+* The initial saved conversation includes any already-completed Whisper improvements, original draft wording and flagged alternatives, instead of waiting for the whole final refinement pass. Cancellation cannot undo already-saved text. Remaining clips are still refined separately.
+* Added stronger regression checks covering enrollment, conflicting names, navigation, migration, first-save original text, and synthetic model repeatability. The required physical-device evaluation and proposed acceptance thresholds are in [RELEASE-VALIDATION.md](RELEASE-VALIDATION.md).
 
 ## Changes from 0.9.2
 * Keep the recording button visible sooner on compact screens and when text is enlarged. The emulator check now waits for the actual recording control and preserves screenshots, UI hierarchy and logs on failure.

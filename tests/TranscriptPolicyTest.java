@@ -14,6 +14,9 @@ public class TranscriptPolicyTest {
         check(!TranscriptPolicy.accept("yes yes yes yes yes ","yes"));
         check(TranscriptPolicy.accept("कल रिपोर्ट भेजना",""));
         check(TranscriptPolicy.accept("We decided to meet on Friday.",""));
+        check(!TranscriptPolicy.accept("We have met before.","My name is Riya."));
+        check(TranscriptPolicy.accept("My name is Riya.","my name is riya"));
         System.out.println("TranscriptPolicyTest passed");
     }
 }
+

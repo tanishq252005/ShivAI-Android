@@ -10,14 +10,14 @@ final class Store extends SQLiteOpenHelper {
     static final class Person {
         long id; String name,source="local"; final List<double[]> samples=new ArrayList<>();
         Person(long i,String n,double[] v){id=i;name=n;if(v!=null)samples.add(v);}
-        double match(double[] voice){double best=-1;for(double[] s:samples)best=Math.max(best,SpeakerMath.cosine(voice,s));return best;}
+        double match(double[] voice){return SpeakerMath.profileSimilarity(voice,samples);}
     }
     static final class Line {
         long id; long seconds; String text,name,candidate,kind,key,originalText,reviewText; int segment=-1; boolean edited;
         Line(long id,long s,String t,String n,String c,String k){this.id=id;seconds=s;text=t;name=n;candidate=c;kind=k;}
         boolean hasCandidate(){return candidate!=null&&!candidate.trim().isEmpty();}
         String displayName(){if(hasCandidate()&&"Unknown speaker".equals(name))return candidate;if("Unknown speaker".equals(name)&&key!=null&&key.startsWith("unknown:"))return "Possible speaker "+key.substring(8);return name;}
-        String identityNote(){if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";
+        String identityNote(){if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";if("intro_conflict".equals(kind))return "Stated name conflicts with voice evidence · verify manually";
             if("medium".equals(kind))return "Possible voice match · unconfirmed";
             if("intro_match".equals(kind))return "Matched to name stated in this conversation · unconfirmed";
             if("legacy".equals(kind))return "Suggested name · unconfirmed (older recording)";
@@ -132,7 +132,7 @@ final class Store extends SQLiteOpenHelper {
     private static ContentValues lineValues(Line l){
         ContentValues v=new ContentValues();v.put("seconds",l.seconds);v.put("text",l.text);v.put("name",l.name);
         v.put("candidate",l.candidate);v.put("candidate_kind",l.kind);v.put("candidate_key",l.key);
-        v.put("segment_index",l.segment);v.put("review_text",l.reviewText);return v;
+        v.put("segment_index",l.segment);v.put("review_text",l.reviewText);if(l.originalText!=null)v.put("original_text",l.originalText);return v;
     }
     synchronized boolean applyRefinement(long memoryId,String engine,List<Line> refined){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
@@ -145,7 +145,8 @@ final class Store extends SQLiteOpenHelper {
                     if(c.moveToFirst()){
                         if(c.getInt(2)!=0)continue;
                         ContentValues v=lineValues(l);
-                        if(c.isNull(3)&&!c.getString(1).equals(l.text))v.put("original_text",c.getString(1));
+                        if(!c.isNull(3))v.remove("original_text");
+                        else if(l.originalText==null&&!c.getString(1).equals(l.text))v.put("original_text",c.getString(1));
                         db.update("lines",v,"id=?",new String[]{Long.toString(c.getLong(0))});
                     }else{ContentValues v=lineValues(l);v.put("memory_id",memoryId);db.insertOrThrow("lines",null,v);}
                 }
