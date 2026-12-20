@@ -70,6 +70,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      - name: Build unsigned release app bundle
+        run: gradle :app:bundleRelease --no-daemon
+
+      - name: Upload unsigned release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShivAi-Android-v0.9.1-unsigned-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Reclaim generated build cache for emulator
+        run: |
+          rm -rf app/.cxx app/build/intermediates
+          df -h "$HOME"
+
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -81,6 +96,9 @@ jobs:
         with:
           api-level: 36
           arch: x86_64
+          disk-size: 2048M
+          ram-size: 2048M
+          emulator-boot-timeout: 240
           disable-animations: true
           script: bash tools/check-preview.sh
 
@@ -92,12 +110,3 @@ jobs:
           path: build/qa/
           if-no-files-found: warn
 
-      - name: Build unsigned release app bundle
-        run: gradle :app:bundleRelease --no-daemon
-
-      - name: Upload unsigned release candidate
-        uses: actions/upload-artifact@v4
-        with:
-          name: ShivAi-Android-v0.9.1-unsigned-release-aab
-          path: app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error

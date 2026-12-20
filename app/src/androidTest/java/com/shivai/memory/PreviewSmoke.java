@@ -9,6 +9,10 @@ import org.vosk.Model;
 import org.vosk.Recognizer;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Locale;
+import org.json.JSONObject;
 import java.util.Arrays;
 
 /** Runs only in the CI test APK against a freshly installed preview. */
@@ -41,6 +45,15 @@ public final class PreviewSmoke extends Instrumentation {
                 require(store.lines(memory).isEmpty(), "delete conversation");
             }
             byte[] silence = new byte[64000];
+            byte[] sample;
+            try (InputStream in = getContext().getAssets().open("english-fixture.pcm");
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                sample = out.toByteArray();
+            }
+            require(sample.length > 32000, "English speech fixture");
             for (String language : new String[]{"en-in", "hi-in"}) {
                 Model model = new Model(Models.unpack(ctx, language).getAbsolutePath());
                 try {
@@ -48,6 +61,19 @@ public final class PreviewSmoke extends Instrumentation {
                     try {
                         recognizer.acceptWaveForm(silence, silence.length);
                         require(recognizer.getFinalResult() != null, "Vosk result for "+language);
+                        if ("en-in".equals(language)) {
+                            recognizer.reset();
+                            StringBuilder utterances = new StringBuilder();
+                            for (int start=0; start<sample.length; start+=3200) {
+                                byte[] chunk = Arrays.copyOfRange(sample,start,Math.min(sample.length,start+3200));
+                                if (recognizer.acceptWaveForm(chunk,chunk.length))
+                                    utterances.append(new JSONObject(recognizer.getResult()).optString("text")).append(" ");
+                            }
+                            utterances.append(new JSONObject(recognizer.getFinalResult()).optString("text"));
+                            String recognized = utterances.toString().toLowerCase(Locale.ROOT);
+                            Log.i("ShivAiSmoke","Vosk synthetic fixture: "+recognized);
+                            require(recognized.contains("report") || recognized.contains("monday"), "Vosk English speech fixture keywords: "+recognized);
+                        }
                     } finally { recognizer.close(); }
                 } finally { model.close(); }
             }
@@ -57,15 +83,21 @@ public final class PreviewSmoke extends Instrumentation {
                 voice.append(silence, silence.length);
                 LocalVoice.Features features = voice.finish();
                 require(features.vadAvailable && features.vector == null, "silence has no speaker");
+                voice.append(sample, sample.length);
+                LocalVoice.Features speech = voice.finish();
+                require(speech.vadAvailable && speech.speechSamples >= 16000, "Silero speech detected");
+                require(speech.vector != null && speech.vector.length == 512, "CAM++ speech embedding");
             }
             File pcm = new File(ctx.getCacheDir(), "smoke-silence.pcm");
             try {
-                try (FileOutputStream out = new FileOutputStream(pcm)) { out.write(silence); }
+                try (FileOutputStream out = new FileOutputStream(pcm)) { out.write(sample); }
                 try (WhisperEngine whisper = new WhisperEngine(ctx)) {
-                    require(whisper.decode(pcm, "en") != null, "Whisper native inference");
+                    String recognized = whisper.decode(pcm, "en").toLowerCase(Locale.ROOT);
+                    Log.i("ShivAiSmoke","Whisper synthetic fixture: "+recognized);
+                    require(recognized.contains("report") || recognized.contains("monday"), "Whisper English speech fixture keywords: "+recognized);
                 }
             } finally { pcm.delete(); }
-            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database, both Vosk models, Silero, CAM++, Whisper JNI\n");
+            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database, both Vosk models, English speech fixture, Silero, CAM++, Whisper JNI\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);

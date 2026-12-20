@@ -13,7 +13,7 @@ gradle :app:assembleDebug --no-daemon
 bash tools/check-preview.sh
 ```
 
-The last command requires a connected test emulator. The workflow checks Java logic, mock providers, APK compilation, emulator installation, initial screen, permissions, SQLite edits and search, both Vosk model initializations, Silero and CAM++ initialization and Whisper JNI inference on silence. Check that all steps pass before relying on a build. CI debug signing may differ between builds.
+The last command requires a connected test emulator. The workflow checks Java logic, mock providers, APK compilation, emulator installation, initial screen, permissions, SQLite edits and search, both Vosk model initializations, Silero and CAM++ initialization and Whisper JNI inference on synthetic English speech. Check that all steps pass before relying on a build. CI debug signing may differ between builds.
 
 ## Expected behavior
 
@@ -26,10 +26,14 @@ Accurate mode opens the Vosk draft first and checks retained speech with Whisper
 * Test a consenting two-person exchange with pauses. Say “My name is Riya. I will send the report by Friday.” Then “मेरा नाम है राहुल। मैं कल बजट भेजूंगा।” Test the languages separately first. Verify the names, tasks, timing and draft fallback. The app does not separate simultaneous speech.
 * Confirm model redistribution rights, especially CAM++ weights, and third-party notices before distributing. Review privacy disclosures and sensitive local storage. Establish protected release signing, verify the current store requirements and test the release bundle before publishing. Never distribute a preview as a production update.
 
+## Synthetic speech fixture
+
+The test-only english-fixture.pcm is 16-bit little-endian mono audio at 16 kHz, generated with FFmpeg flite. It reads “My name is Tanishq. I will send the report on Monday.” The test asserts key English words and finite speech embeddings. This synthetic sample does not measure real-world word error or speaker matching accuracy. No user recording is included.
+
 ## Preparing the commercial release
 
 The release candidate targets API 36 and retains application ID com.shivai.memory.
-The preview remains com.shivai.memory.preview. CI builds an unsigned release AAB only after debug compilation and Android runtime smoke tests pass. This bundle needs the owner's upload key, Play Console account and final release verification. Do not submit the debug package. Keep signing credentials out of the repository. The owner should retain a secure backup of their release credentials.
+The preview remains com.shivai.memory.preview. CI builds an unsigned release AAB and runs separate Android runtime smoke tests. A bundle is a build artifact only, even if compilation succeeds. Verify the workflow completes successfully before using it. This bundle needs the owner's upload key, Play Console account and final release verification. Do not submit the debug package. Keep signing credentials out of the repository. The owner should retain a secure backup of their release credentials.
 
 Before submission verify the Play Console's current target API and native page-size requirements, the maximum download size per device, and the privacy / Data safety disclosures against the exact release bundle. Test real microphones, English and Hindi acoustics, name confirmation, storage limits, battery and low-memory performance. Keep recordings consent-based. For a public release, verify redistribution terms for every bundled component and the specific CAM++ model weights. 
 
