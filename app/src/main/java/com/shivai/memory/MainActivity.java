@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     LinearLayout panel(){LinearLayout c=column();c.setBackground(shape(CARD,BORDER,18));c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
     void header(String t,String sub){body.addView(text(t,29,WHITE,true));space(body,7);body.addView(text(sub,15,MUTED,false));}
     void go(String p){
+        if(transferBusy){toast("Finish the profile transfer first.");return;}
         if(comparisonRunning()){toast("Stop the live comparison first.");return;}
         if(busy){if(!"record".equals(p)||!"record".equals(page)) toast("Stop the recording first.");return;}
         page=p;render();
@@ -110,17 +111,22 @@ public class MainActivity extends Activity {
         switch(page){case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
     }
     void recordPage(){
-        TextView first=text("Be here.",34,WHITE,false);
+        // Keep the primary action reachable even at 320dp wide and with enlarged text.
+        android.content.res.Configuration cfg=getResources().getConfiguration();
+        boolean compact=cfg.screenWidthDp<360||cfg.screenHeightDp<720||cfg.fontScale>1.2f;
+        TextView first=text("Be here.",compact?26:34,WHITE,false);
         first.setGravity(Gravity.CENTER);body.addView(first);
-        TextView second=text("Remember later.",40,BLUE,false);
+        TextView second=text("Remember later.",compact?29:40,BLUE,false);
         second.setTypeface(editorial);second.setGravity(Gravity.CENTER);body.addView(second);
         LinearLayout c=column();body.addView(c);c.setGravity(Gravity.CENTER_HORIZONTAL);
-        sky=new Constellation(this);c.addView(sky,new LinearLayout.LayoutParams(-1,dp(144)));
-        status=text("Ready to record",15,MUTED,false);status.setGravity(Gravity.CENTER);c.addView(status);
-        elapsed=text("00:00",36,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));
-        elapsed.setGravity(Gravity.CENTER);c.addView(elapsed);
-        partial=text("Speak one at a time for clearer voice matches.",13,MUTED,false);partial.setGravity(Gravity.CENTER);c.addView(partial);
-        recordButton=button("Start recording",true,()->{if(busy)stop();else consentRecord();});addButton(c,recordButton);
+        status=text("Ready to record",15,MUTED,false);status.setGravity(Gravity.CENTER);
+        elapsed=text("00:00",compact?30:36,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));elapsed.setGravity(Gravity.CENTER);
+        partial=text("Speak one at a time for clearer voice matches.",13,MUTED,false);partial.setGravity(Gravity.CENTER);
+        recordButton=button("Start recording",true,()->{if(busy)stop();else consentRecord();});recordButton.setId(R.id.recorder_start);
+        sky=new Constellation(this);
+        // On compact screens the button comes before the decorative animation.
+        if(compact){c.addView(status);c.addView(elapsed);addButton(c,recordButton);c.addView(sky,new LinearLayout.LayoutParams(-1,dp(72)));c.addView(partial);}
+        else {c.addView(sky,new LinearLayout.LayoutParams(-1,dp(144)));c.addView(status);c.addView(elapsed);c.addView(partial);addButton(c,recordButton);}
         LinearLayout options=row();space(body,10);body.addView(options);
         Button language=button(Models.label(lang),false,()->{if(!busy)selectLanguage();});
         Button engine=button(TranscriptPolicy.FAST.equals(speechMode)?"Fast":TranscriptPolicy.ACCURATE.equals(speechMode)?"Accurate":"Balanced",false,()->{if(!busy)selectEngine();});
@@ -155,9 +161,97 @@ public class MainActivity extends Activity {
     void peoplePage(){
         header("People","Register a real voice sample with the person's explicit permission. Older Vosk voice samples need to be re-registered for CAM++.");
         addButton(body,button("Register a voice",true,this::enrollDialog));
+        addButton(body,button("Import shared voice profile",false,this::chooseProfile));
         List<Store.Person> persons=store.people();
         if(persons.isEmpty()){LinearLayout p=panel();p.addView(text("No voices registered",18,WHITE,true));space(p,6);p.addView(text("Record a quiet, single-speaker sample. Future matches will be shown for review.",14,MUTED,false));}
-        for(Store.Person person:persons){LinearLayout p=panel();p.addView(text(person.name,20,WHITE,true));p.addView(text("Profile #"+person.id,12,MUTED,false));p.addView(text(person.samples.isEmpty()?"Re-register this voice for CAM++":person.samples.size()+" CAM++ voice sample"+(person.samples.size()==1?"":"s")+" stored on this phone",14,MUTED,false));addButton(p,button("Add another sample",true,()->enrollDialog(person)));addButton(p,button("Delete voice profile",false,()->new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;store.deletePerson(person.id);render();}).show()));}
+        for(Store.Person person:persons){LinearLayout p=panel();p.addView(text(person.name,20,WHITE,true));p.addView(text("Profile #"+person.id+("shared".equals(person.source)?" · shared, unverified":""),12,MUTED,false));p.addView(text(person.samples.isEmpty()?"Re-register this voice for CAM++":person.samples.size()+" CAM++ voice sample"+(person.samples.size()==1?"":"s")+" stored on this phone",14,MUTED,false));addButton(p,button("Add another sample",true,()->enrollDialog(person)));if(!person.samples.isEmpty()&&!"shared".equals(person.source))addButton(p,button("Share encrypted profile",false,()->exportProfile(person)));addButton(p,button("Delete voice profile",false,()->new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;store.deletePerson(person.id);render();}).show()));}
+    }
+    // ShivAi Connect: explicit encrypted document transfer, no network service.
+    private static final int EXPORT_PROFILE=210,IMPORT_PROFILE=211;
+    private byte[] pendingExport;
+    private volatile boolean transferBusy;
+    void exportProfile(Store.Person person){
+        if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
+        if(person.samples.isEmpty()||"shared".equals(person.source)){toast("Only locally enrolled voices can be exported.");return;}
+        LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
+        box.addView(text("The encrypted file contains "+person.name+"'s name and "+person.samples.size()+" voice features, not audio or conversations. Recipients can use their own copy offline. You cannot remotely revoke that copy.",15,MUTED,false));
+        CheckBox consent=new CheckBox(this);consent.setText("The registered person explicitly agrees to share their voice profile with the intended recipient.");box.addView(consent);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Share voice profile").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Create transfer",null).create();
+        dialog.setOnShowListener(x->{Button b=dialog.getButton(-1);b.setEnabled(false);consent.setOnCheckedChangeListener((a,checked)->b.setEnabled(checked));b.setOnClickListener(v->{dialog.dismiss();createProfileTransfer(person);});});dialog.show();
+    }
+    private void createProfileTransfer(Store.Person person){
+        byte[] key=ProfileTransfer.newKey();byte[] sealed;
+        String display;
+        try{sealed=ProfileTransfer.seal(person.name,person.samples,key);display=ProfileTransfer.displayKey(key);}
+        catch(Exception e){toast("Could not create the encrypted profile.");return;}
+        finally{Arrays.fill(key,(byte)0);}
+        LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
+        box.addView(text("Keep this key private. Give it to the intended recipient separately from the encrypted file. ShivAi will not save it or be able to recover it.",14,MUTED,false));
+        TextView secret=text(display,18,WHITE,true);secret.setTextIsSelectable(true);secret.setTypeface(Typeface.MONOSPACE);box.addView(secret);
+        CheckBox ready=new CheckBox(this);ready.setText("I have kept the key safely.");box.addView(ready);
+        final boolean[] selected={false};
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Private transfer key").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Choose file location",null).create();
+        dialog.setOnShowListener(x->{dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);Button b=dialog.getButton(-1);b.setEnabled(false);ready.setOnCheckedChangeListener((a,checked)->b.setEnabled(checked));b.setOnClickListener(v->{
+            selected[0]=true;if(pendingExport!=null)Arrays.fill(pendingExport,(byte)0);pendingExport=sealed;dialog.dismiss();
+            Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/octet-stream");intent.putExtra(Intent.EXTRA_TITLE,"shivai-profile.svp");
+            try{startActivityForResult(intent,EXPORT_PROFILE);}catch(ActivityNotFoundException e){Arrays.fill(pendingExport,(byte)0);pendingExport=null;toast("No file picker is available.");}
+        });});
+        dialog.setOnDismissListener(d->{secret.setText("");if(!selected[0])Arrays.fill(sealed,(byte)0);});dialog.show();
+    }
+    void chooseProfile(){
+        if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("*/*");
+        try{startActivityForResult(intent,IMPORT_PROFILE);}catch(ActivityNotFoundException e){toast("No file picker is available.");}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==EXPORT_PROFILE){
+            final byte[] payload=pendingExport;pendingExport=null;
+            if(payload==null){if(result==RESULT_OK)toast("Transfer expired. Create a new transfer.");return;}
+            if(result!=RESULT_OK||data==null||data.getData()==null){Arrays.fill(payload,(byte)0);return;}
+            final android.net.Uri uri=data.getData();transferBusy=true;
+            executor.execute(()->{
+                boolean success=false;
+                try{
+                    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+                        if(out==null)throw new java.io.IOException("No output");out.write(payload);out.flush();
+                    }
+                    success=true;
+                }catch(Exception e){/* report generic error; no profile data in logs */}
+                finally{Arrays.fill(payload,(byte)0);}
+                final boolean saved=success;runOnUiThread(()->{transferBusy=false;if(!destroyed)toast(saved?"Encrypted profile saved. Send it and the key separately.":"Could not save the encrypted profile.");});
+            });
+        }else if(request==IMPORT_PROFILE&&result==RESULT_OK&&data!=null&&data.getData()!=null)importKeyDialog(data.getData());
+    }
+    private void importKeyDialog(android.net.Uri uri){
+        LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
+        box.addView(text("Only open files sent by the registered person with their consent. A transfer file is not proof of identity.",14,MUTED,false));
+        EditText input=new EditText(this);input.setHint("Private transfer key");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);input.setSingleLine();box.addView(input);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Unlock shared profile").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Unlock",null).create();
+        dialog.setOnShowListener(x->{dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dialog.getButton(-1).setOnClickListener(v->{
+            final byte[] key;try{key=ProfileTransfer.parseKey(input.getText().toString());}catch(Exception e){input.setError("Enter the entire transfer key.");return;}
+            input.setText("");dialog.dismiss();transferBusy=true;
+            executor.execute(()->{
+                ProfileTransfer.Profile profile=null;
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new java.io.IOException("No document");byte[] payload=ProfileTransfer.readBounded(in);
+                    try{profile=ProfileTransfer.open(payload,key);}finally{Arrays.fill(payload,(byte)0);}
+                }catch(Exception e){/* wrong key, corrupted file or unsupported model */}
+                finally{Arrays.fill(key,(byte)0);}
+                final ProfileTransfer.Profile opened=profile;
+                runOnUiThread(()->{transferBusy=false;if(destroyed){if(opened!=null)for(double[] a:opened.samples)Arrays.fill(a,0);return;}if(opened==null){toast("Could not unlock this file. Check the key and model version.");return;}confirmImportedProfile(opened);});
+            });
+        });});dialog.setOnDismissListener(x->input.setText(""));dialog.show();
+    }
+    private void confirmImportedProfile(ProfileTransfer.Profile profile){
+        LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
+        box.addView(text(profile.name,23,WHITE,true));box.addView(text(profile.samples.size()+" voice samples. This will create a separate local profile; no existing person will be overwritten.",14,MUTED,false));
+        CheckBox consent=new CheckBox(this);consent.setText("I have this person's permission to store and use their voice profile for speaker suggestions.");box.addView(consent);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Import unverified voice profile").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Import",null).create();
+        dialog.setOnShowListener(x->{Button b=dialog.getButton(-1);b.setEnabled(false);consent.setOnCheckedChangeListener((a,checked)->b.setEnabled(checked));b.setOnClickListener(v->{
+            try{store.importProfile(profile);dialog.dismiss();page="people";render();toast("Shared profile added. Matches still require review.");}
+            catch(Exception e){dialog.dismiss();toast("Could not import the profile.");}
+        });});dialog.setOnDismissListener(x->{for(double[] a:profile.samples)Arrays.fill(a,0);});dialog.show();
     }
     void enrollDialog(){enrollDialog(null);}
     void enrollDialog(Store.Person existing){
@@ -175,7 +269,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==MIC){Runnable a=permissionAction;permissionAction=null;if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&a!=null)a.run();else toast("Microphone permission is required.");}}
     void begin(String name,boolean match){begin(name,match,0);}
     void begin(String name,boolean match,long profileId){
-        if(busy)return;
+        if(busy||transferBusy){toast("Finish the current task first.");return;}
         if(refining){toast("Cancel or finish the refinement first.");return;}
         discardPending();
         page="record";live.clear();liveNoteKeys.clear();render();
@@ -562,7 +656,7 @@ public class MainActivity extends Activity {
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
         }
-        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text(!onlineTools?"This build has no internet permission. Voice profiles and transcripts stay in app storage. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement ends or another recording starts.",14,MUTED,false));
+        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text(!onlineTools?"This build has no Internet permission. Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement ends or another recording starts.",14,MUTED,false));
         LinearLayout a=panel();a.addView(text("Device compatibility",19,WHITE,true));space(a,7);a.addView(text("Android 6+ targeted. At least 2 GB RAM recommended; performance varies. Silero and CAM++ run locally. Speaker matching is experimental and requires new CAM++ samples. Overlapping voices and Hindi-English code-switching may reduce accuracy.",14,MUTED,false));
         addButton(body,button("Delete all local data",false,()->new AlertDialog.Builder(this).setTitle("Delete all conversations and people?").setMessage("This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;refinedCopy=0;for(Store.Memory m:store.memories(""))store.deleteMemory(m.id);for(Store.Person person:store.people())store.deletePerson(person.id);live.clear();render();}).show()));
     }
@@ -574,6 +668,6 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
     @Override protected void onPause(){super.onPause();if(busy){interruptedByPause=true;running=false;}if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();}
-    @Override protected void onDestroy(){destroyed=true;running=false;if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;running=false;if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";if(pendingExport!=null){Arrays.fill(pendingExport,(byte)0);pendingExport=null;}super.onDestroy();}
 }
 

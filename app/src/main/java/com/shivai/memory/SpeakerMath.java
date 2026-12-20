@@ -3,7 +3,7 @@ package com.shivai.memory;
 final class SpeakerMath {
     static double[] normalize(double[] x) {
         double sum=0; for(double v:x) { if(Double.isNaN(v)||Double.isInfinite(v)) return null; sum+=v*v; }
-        if(sum<=1e-12)return null;
+        if(Double.isInfinite(sum)||sum<=1e-12)return null;
         double[] out=new double[x.length]; double norm=Math.sqrt(sum);
         for(int i=0;i<x.length;i++)out[i]=x[i]/norm;
         return out;

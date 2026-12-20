@@ -1,6 +1,11 @@
-# ShivAi 0.9.2 — core reliability preview
+# ShivAi 0.9.3 — core reliability preview
 
 This is an experimental offline build, not a commercial release. The preview package `com.shivai.memory.preview` remains separate from production. It has no Internet permission. Never upload raw conversations or voice embeddings.
+
+## Changes from 0.9.2
+* Keep the recording button visible sooner on compact screens and when text is enlarged. The emulator check now waits for the actual recording control and preserves screenshots, UI hierarchy and logs on failure.
+* ShivAi Connect: manually share one locally enrolled voice profile using the People page. With the person's explicit consent, create an encrypted file and separately share its random transfer key with the intended recipient. On the second phone, import the file, enter the key and confirm permission. A new local profile is created, labeled shared/unverified; matching remains tentative. No recordings, transcripts or API keys are included. The file uses authenticated AES-GCM encryption; the existing app-private SQLite database is not independently encrypted. Copies cannot be remotely revoked. This is not a central database, automatic sync, proof of identity, or a network service.
+* Added JVM tests for correct and incorrect keys, modified and truncated ciphertext, invalid vectors and bounded inputs. Android smoke tests also exercise encrypted import and persistence.
 
 ## Changes from 0.9.1
 * Accurate mode produces a low-latency Vosk draft and runs local Whisper on completed speech segments while capture continues. A bounded queue avoids unbounded work; remaining retained clips are checked after Stop. It is not native token-streaming, and may lag behind speech on slow devices. A dedicated microphone-reader queue reports overruns instead of silently discarding incoming data. Fast uses only Vosk; Balanced offers three priority clips for optional local review.
@@ -27,6 +32,6 @@ CI verifies Java logic, mock providers, signed debug APK / unsigned release AAB 
 * Real Android devices and consenting speakers, including English, Hindi, Hinglish, similar voices, two same-name speakers, unrelated names, near ties, multiple microphones, noise, audio overlap, and an unfamiliar speaker introducing themselves. Compare against human transcripts.
 * Benchmark the time to first draft, updated text, post-Stop completion, capture overruns, thermal/memory behavior, battery and long meetings. Calibrate speaker thresholds; evaluate actual change detection and overlap-aware diarization.
 * Test DB migration from 0.9.1 on a backup, permission denial, interruption, low storage, phone calls, cancellation and recovery. The preview is not a production upgrade.
-* Pending: robust background recording, enrollment quality calibration, better contextual notes, consent-scoped cross-device profile synchronization, encryption of sensitive storage, backup/restore, commercial licensing and Play Store release. No cloud credentials or cross-device service are included.
+* Pending: robust background recording, enrollment quality calibration, better contextual notes, automatic consent-scoped cross-device synchronization/revocation, encryption of sensitive storage, backup/restore, commercial licensing and Play Store release. No cloud credentials or cross-device service are included.
 
 The production bundle is unsigned; do not publish the debug preview as a production update. Confirm model redistribution rights, sensitive-data handling and applicable store policies before release.

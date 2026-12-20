@@ -8,7 +8,7 @@ import java.util.*;
 
 final class Store extends SQLiteOpenHelper {
     static final class Person {
-        long id; String name; final List<double[]> samples=new ArrayList<>();
+        long id; String name,source="local"; final List<double[]> samples=new ArrayList<>();
         Person(long i,String n,double[] v){id=i;name=n;if(v!=null)samples.add(v);}
         double match(double[] voice){double best=-1;for(double[] s:samples)best=Math.max(best,SpeakerMath.cosine(voice,s));return best;}
     }
@@ -27,9 +27,9 @@ final class Store extends SQLiteOpenHelper {
         long id,date; String language,engine,state="complete"; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,6);}
+    Store(Context c){super(c,"shivai.db",null,7);}
     @Override public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'local')");
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete')");
         db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT, candidate_key TEXT, segment_index INTEGER NOT NULL DEFAULT -1, edited INTEGER NOT NULL DEFAULT 0, original_text TEXT, review_text TEXT)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
@@ -54,6 +54,7 @@ final class Store extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE memories ADD COLUMN state TEXT NOT NULL DEFAULT 'complete'");
             db.execSQL("UPDATE lines SET edited=1 WHERE name<>'Unknown speaker'");
         }
+        if(oldVersion<7)db.execSQL("ALTER TABLE people ADD COLUMN source TEXT NOT NULL DEFAULT 'local'");
     }
     private static void createCampp(SQLiteDatabase db){db.execSQL("CREATE TABLE campp_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
     private static void createReviews(SQLiteDatabase db){db.execSQL("CREATE TABLE cloud_reviews(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, date INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, excerpt TEXT NOT NULL, output TEXT NOT NULL)");}
@@ -80,8 +81,8 @@ final class Store extends SQLiteOpenHelper {
     }
     synchronized List<Person> people() {
         List<Person> out=new ArrayList<>();Map<Long,Person> index=new HashMap<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,name,vector FROM people ORDER BY name",null)){
-            while(c.moveToNext()){Person p=new Person(c.getLong(0),c.getString(1),null);out.add(p);index.put(p.id,p);}
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,name,source FROM people ORDER BY name,id",null)){
+            while(c.moveToNext()){Person p=new Person(c.getLong(0),c.getString(1),null);p.source=c.getString(2);out.add(p);index.put(p.id,p);}
         }
         try(Cursor c=getReadableDatabase().rawQuery("SELECT person_id,vector FROM campp_samples ORDER BY id",null)){
             while(c.moveToNext()){Person p=index.get(c.getLong(0));double[] v=vector(c.getString(1));if(p!=null&&v!=null)p.samples.add(v);}
@@ -97,6 +98,20 @@ final class Store extends SQLiteOpenHelper {
             ContentValues v=new ContentValues();v.put("person_id",personId);v.put("vector",a.toString());db.insertOrThrow("campp_samples",null,v);
             db.execSQL("DELETE FROM campp_samples WHERE person_id=? AND id NOT IN (SELECT id FROM campp_samples WHERE person_id=? ORDER BY id DESC LIMIT 5)",new Object[]{personId,personId});
             db.setTransactionSuccessful();return personId;
+        }finally{db.endTransaction();}
+    }
+    synchronized long importProfile(ProfileTransfer.Profile profile)throws JSONException {
+        if(profile==null||profile.samples.isEmpty()||profile.samples.size()>5)throw new IllegalArgumentException("Invalid shared profile");
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            ContentValues v=new ContentValues();v.put("name",profile.name);v.put("vector","[]");v.put("source","shared");
+            long id=db.insertOrThrow("people",null,v);
+            for(double[] sample:profile.samples){
+                if(sample==null||sample.length!=512||SpeakerMath.normalize(sample)==null)throw new IllegalArgumentException("Invalid shared sample");
+                JSONArray a=new JSONArray();for(double d:sample)a.put(d);
+                ContentValues sv=new ContentValues();sv.put("person_id",id);sv.put("vector",a.toString());db.insertOrThrow("campp_samples",null,sv);
+            }
+            db.setTransactionSuccessful();return id;
         }finally{db.endTransaction();}
     }
     synchronized void deletePerson(long id){

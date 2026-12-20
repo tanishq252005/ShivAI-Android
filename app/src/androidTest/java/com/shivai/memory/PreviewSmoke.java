@@ -49,6 +49,20 @@ public final class PreviewSmoke extends Instrumentation {
                 store.savePerson("Same name",p1,a);
                 for(Store.Person person:store.people())if(person.id==p1||person.id==p2)
                     require(person.samples.size()==(person.id==p1?2:1),"sample added only to selected profile");
+                byte[] key=ProfileTransfer.newKey();
+                byte[] file=ProfileTransfer.seal("Same name",Arrays.asList(a,b),key);
+                ProfileTransfer.Profile imported=ProfileTransfer.open(file,key);
+                long shared=store.importProfile(imported);
+                require(shared!=p1&&shared!=p2,"shared profile creates a distinct ID");
+                boolean found=false;
+                for(Store.Person person:store.people())if(person.id==shared){
+                    found=true;
+                    require("shared".equals(person.source)&&person.samples.size()==2,"shared profile provenance and samples");
+                    require(SpeakerMath.cosine(person.samples.get(0),a)>.999,"imported voice vector");
+                }
+                require(found,"shared profile is readable");
+                store.deletePerson(shared);
+                Arrays.fill(key,(byte)0);
                 store.deletePerson(p1);store.deletePerson(p2);
                 Store.Line first=new Store.Line(0,0,"We will meet Monday","Unknown speaker","Same name","high");first.segment=0;first.key="person:1";
                 Store.Line second=new Store.Line(0,1,"The report is ready","Unknown speaker","Same name","high");second.segment=1;second.key="person:2";
@@ -127,7 +141,7 @@ public final class PreviewSmoke extends Instrumentation {
                     require(recognized.contains("report") || recognized.contains("monday"),"Live Whisper worker synthetic fixture keywords: "+recognized);
                 }finally{live.seal();live.await();}
             } finally { pcm.delete(); }
-            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database and recovery, same-name profiles, edit preservation, both Vosk models, English speech fixture, Silero, CAM++, live Whisper JNI\n");
+            result.putString("stream", "\nSHIVAI_SMOKE_PASS: database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixture, Silero, CAM++, live Whisper JNI\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);
