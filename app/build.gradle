@@ -1,16 +1,16 @@
 plugins { id 'com.android.application' }
 android {
     namespace 'com.shivai.memory'
-    compileSdk 35
+    compileSdk 36
     ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId 'com.shivai.memory'
         minSdk 23
-        targetSdk 35
-        versionCode 9
+        targetSdk 36
+        versionCode 10
         testInstrumentationRunner 'com.shivai.memory.PreviewSmoke'
         testApplicationId 'com.shivai.memory.preview.test'
-        versionName '0.9.0'
+        versionName '0.9.1'
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' }
     }
