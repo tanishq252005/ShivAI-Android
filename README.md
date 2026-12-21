@@ -1,8 +1,82 @@
-# ShivAi 0.9.6 — core reliability preview
+# ShivAi 0.9.15 — unreleased local validation candidate
+
+> **Not for installation or distribution yet.** v0.9.15 is an unreleased source checkpoint.
+> The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
+
+### Changes in 0.9.15
+- Long meetings: up to three hours. Clips waiting to be checked are kept until checking finishes (ceiling: four times the recording, 10 minutes to 6 hours) instead of about 17 minutes of audio and 90-second rounds. Progress is shown and saved every 20 passages.
+- Temporary audio is encrypted with a key held only in memory, so leftovers cannot be read after the app closes.
+- Password-protected backup and restore. Restoring only adds what is missing.
+- Optional app lock using the phone's own screen lock; hides the app in recent apps.
+- English word error rate now also ignores number style ("10,000" = "ten thousand"). Both rates are printed; the 5% target uses the number-aware rate. Different values still count as errors.
+- The conversation database is still protected only by Android's own storage encryption. Changing its format is deferred until a build runs on a phone, because a faulty migration could destroy recordings.
+- None of this has been run on a phone.
+
+### Changes in 0.9.14
+- Several phones in one room: each phone marks its owner in People (This is me). A conversation can be sent as an encrypted file and combined on another phone. Recordings are lined up by shared words, not clocks. Words an owner spoke come from that owner's phone; two phones claiming one passage leaves it for review; originals are kept. Unrelated conversations are refused. In-room use only: no server and no Internet permission.
+- One host phone can instead import everyone's encrypted voice profile and record alone.
+- Added a 27-voice synthetic speaker benchmark with the real CAM++/Silero models (tools/benchmark_many_voices.py, results in validation/many-voices-0914.txt). No thresholds were changed. Synthetic speech varies less than real people, so real-voice testing is still required.
+- Removed two unused native library wrappers, about 8 MB per 64-bit phone before compression.
+- Combining and the owner setting have not been run on a phone.
+
+### Changes in 0.9.13
+- Long pasted text no longer freezes name checking. Added 20,000 random-passage and long-text checks.
+- Corrected the message shown when another app held the microphone for the whole recording.
+- Tried tolerating slightly varied sections during voice registration. Rejected: the repeat sample still failed and, with 10-second sections, 2 of 3 mixed-voice samples passed.
+- With the original query set, the same registrations recognise 6/11 known voices, against 8/11 on the held-out set. Report both.
+
+### Changes in 0.9.12
+- Recording continues when the phone is locked or another app is open. A foreground service shows a notification with Stop. Voice registration still needs the app open.
+- If Android refuses the service, the app keeps the screen on instead and says when leaving the app stops a recording.
+- On Android 10+, the app reports when a call or another app took the microphone, instead of leaving an unexplained gap.
+- A conversation can be shared as text after a warning. Unconfirmed names and disputed words stay labelled.
+- Not yet built into an APK or tested on a phone.
+
+### Changes in 0.9.11
+- The screen stays on while recording, registering a voice or refining. Previously the display timeout paused the app and ended the recording.
+- Everyday phrases such as "call me again", "main theek hoon" and "मैं घर पर हूँ" are far less likely to be treated as names, learned as voice aliases or removed from notes. "Call me ..." is now only a weak suggestion.
+- Dark mode, font size, display size, language and foldable changes no longer interrupt a recording.
+- Words spoken after the last checkpoint are saved if the window is destroyed during recording.
+- Deleted database content is overwritten; search treats % and _ as plain text; expired audio is removed when the app is reopened after deep sleep.
+- QA reports working functions separately from speech accuracy. Accuracy targets are unchanged. Packaging now checks 16 KB page support.
+- Release signing reads SHIVAI_KEYSTORE, SHIVAI_KEYSTORE_PASSWORD, SHIVAI_KEY_ALIAS and SHIVAI_KEY_PASSWORD from the environment.
+- This version has not been built into an APK or tested on a phone.
+
+### Changes in 0.9.10
+- Voice enrollment now uses eight-second acoustic windows. Three consistent windows and at least twelve seconds of detected speech are required. A sample can extend up to forty seconds if speech is insufficient. A mixed or provisional window rejects the sample rather than being silently ignored.
+- Explicit Hindi no longer uses Whisper Base for refinement: the public Hindi benchmark exposed severe error rates. Hindi Vosk remains the no-extra-model fallback.
+- On supported 64-bit phones (at least 5 GiB RAM), an **optional experimental** Hindi-specific IndicConformer ONNX model can be imported and explicitly enabled from Settings. The pinned 137,507,239-byte model is verified by SHA-256; the APK includes only its 2,700-byte tokenizer and license, no extra model weights. It runs locally through the existing sherpa-onnx AAR. The Hindi model supplies no calibrated token confidence, so name suggestions require confirmation and all different readings are retained for review. This path has been host-compiled against real Android and library API classes but not run on a phone.
+- For an unknown voice, an immediately adjacent explicitly spelled name from strongly matching clean speech can be offered as a tentative correction. No voice alias is learned from this evidence; names are never automatically enrolled.
+- See LOCAL-VALIDATION.md and validation/public-asr-0910.txt for the measured results, and tools/benchmark_public_asr.py for opt-in reproduction. Human benchmark audio/transcriptions are not in the repository.
 
 This is an experimental offline build, not a commercial release. The preview package `com.shivai.memory.preview` remains separate from production. It has no Internet permission. Never upload raw conversations or voice embeddings.
 
-## Changes from 0.9.5
+## Local candidate: changes from 0.9.8
+* Actual paired Vosk/Whisper host output showed that Vosk's high-confidence but inaccurate draft was frequently overriding a substantially better Whisper pass. Prefer adequately supported Whisper wording, preserve disputed alternatives, and prioritize names, amounts and commitments even if the Vosk draft appears confident.
+* Protect the type of a claim as well as its numbers. Conflicting currencies go to Needs review even if no second recognizer is available. An explicitly spelled name following an introduction can be offered as a provisional correction; do not create a voice alias from that weaker evidence.
+* Add a third acoustic view when halves disagree; only suggest a known profile when multiple enrolled clips and a larger separation support it. Do not use provisional features for enrollment, session alias learning or unknown cluster creation.
+* Compared five local speech-recognition candidates (Whisper Base, Small, Turbo, streaming Zipformer and Moonshine Base) plus Vosk draft results. Base remains default; Small is an experimental optional pack, not the recommended upgrade. The other alternatives are not integrated or bundled.
+* Actual Silero/CAM++ synthetic audio tests now supplement synthetic-vector tests. They still reveal enrollment and recall failures. No thresholds were lowered to make a release gate pass.
+* Stricter release gates: <=5% synthetic WER, every expected spoken name exact, zero false introductions / wrong supported names, >=80% supported-correct names, every tracked fact and claim cue retained. The gates remain failing. A complete synthetic run is not proof of physical phone performance or real-world accuracy.
+* Optional tools/benchmark_groq.mjs verifies the fixed synthetic fixtures by default without sending anything. Use the owner's existing localhost synthetic-only relay to compare against the cloud model only after checking free-tier limits and explicit consent. It is not a production recording endpoint.
+
+## Changes from 0.9.7 (historical)
+* Accurate and Balanced modes schedule local Whisper review during capture, prioritizing low-confidence text and introductions. Immediate Vosk draft text is still shown first; this is not native streaming Whisper. Review work is bounded, and unfinished retained audio may be reviewed explicitly rather than blocking Stop.
+* Check disjoint portions of sufficiently long speech for a consistent voice before matching a registered profile. Close matches or inconsistent voices remain unresolved. Review a proposed speaker's passages as a batch before assigning them; a stale or manually edited passage prevents the batch update.
+* Use token-level evidence for an introduced name; uncertain names or contradictory introductions remain provisional. No automatic enrollment, even when a name is heard.
+* Group local evidence-linked notes into Action items, Decisions, Key facts and Needs review. Conditional statements, negation and nearby corrections are marked for review without inventing a replacement task or fact.
+* Optional compact build omits the 44,458,845-byte bundled Hindi Vosk ZIP; Hindi can be restored from its exact checked model file using Settings. Other local speech and voice models are unchanged. Actual APK size requires an Android build.
+* The optional multilingual Whisper Small Q5 model is a separately imported, hash-verified file for eligible higher-memory 64-bit phones. It is not included in the APK; this option failed the expanded host benchmark and has not undergone device testing. The base model remains default.
+* The expanded 18-clip synthetic host corpus still fails exact names and critical facts. Do not release or push this checkpoint. See [LOCAL-VALIDATION.md](LOCAL-VALIDATION.md).
+
+## Changes from 0.9.6 (historical)
+* Corrects the too-short Whisper encoder context for explicit English/Hindi clips: 1024 minimum rather than 512. No additional model binary is bundled.
+* Rejects essentially silent PCM and exceptionally weak Whisper output. Low-confidence or disputed self-introduction names remain suggestions and cannot create a session voice alias.
+* Compares canonical digit and English number phrases (including Indian grouping), timing and negation; preserves alternative wording for flagged conflicts and allows user corrections. Contextual interpretation is still limited.
+* Saves an available draft promptly, avoids automatically re-running attempted live clips, and allows unattempted clips to be refined explicitly within the original short audio expiry. Native inference remains cooperative, so actual latency needs device tests.
+* Expands synthetic speech acceptance to ten clips with strict word error, exact names, no false introductions, tracked critical facts and silence. The local corpus currently FAILS on one name. This is an unreleased checkpoint, not an installable or validated APK. See [LOCAL-VALIDATION.md](LOCAL-VALIDATION.md).
+ 
+## Changes from 0.9.5 (historical)
 * QA evidence from 0.9.5 showed Android System UI became unresponsive over the recorder. The test now recognizes that specific OS dialog and tries Wait; it still requires the real, enabled recorder button afterward and fails on app ANRs.
 * Short explicit-language Whisper clips use a reduced encoder context; automatic language detection retains the model context. One inference context at a time, bounded post-stop wait and a 90-second refinement scheduling budget protect the saved draft. Native cancellation remains cooperative; exact runtime and accuracy require measurement.
 * Run a fixed reference sentence (synthetic English audio), report Vosk and Whisper word error rates, require Whisper <=35% WER and exact extracted self-introduction name, and retain the earlier speech fixture. No inference about real-world audio accuracy from this synthetic test.
@@ -33,13 +107,19 @@ This is an experimental offline build, not a commercial release. The preview pac
 * Notes retain short dates/amounts and explicit correction evidence, flag qualified statements, and paginate instead of silently limiting notes to 24. They do not yet understand all context or automatically resolve conflicting commitments.
 
 ## Build and test
-Use the Build test APK workflow on `core-reliability-0.9.2`. For local build: Java 17, Gradle 8.13, Android SDK 36, NDK 28.2.13676358 and CMake 3.22.1.
+The candidate is deliberately not pushed. Use local validation first; do not dispatch or publish this candidate before the quality gates are met. For local build: Java 17, Gradle 8.13, Android SDK 36, NDK 28.2.13676358 and CMake 3.22.1.
 
 ```sh
 python3 tools/fetch_models.py
 python3 tools/fetch_voice_models.py
-gradle :app:assembleDebug --no-daemon
+gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 bash tools/check-preview.sh
+
+# Alternative architecture-specific compact candidate:
+gradle -PshivaiSplitApks=true -PshivaiCompact=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+python3 tools/check_apk_packages.py --compact
+# Offline logic checks; archived speech gate intentionally still fails:
+bash tools/run_local_checks.sh
 ```
 
 CI verifies Java logic, mock providers, signed debug APK / unsigned release AAB compilation, exact APK installation and emulator smoke tests with a synthetic speech fixture. New regression cases cover same-name references, ambiguous match rejection, introduction patterns, critical-word disagreements, correction and short note evidence; Android tests cover duplicate-name profile IDs, preserved manual edits, interrupted-session recovery and the live Whisper worker. Synthetic tests do not measure actual conversational word error rate or real speaker accuracy.

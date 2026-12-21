@@ -58,3 +58,4 @@ test('authenticated streaming, consent, speaker labels, final result and persist
   endpoint='ws://127.0.0.1:'+s.address().port+'/v1/grok/live';await rejected(endpoint,headers,429);assert.equal(calls,1);
  }finally{if(s.listening)await close(s);for(const ws of cloud.clients)ws.terminate();await close(cloud);rmSync(dir,{recursive:true,force:true});}
 });
+

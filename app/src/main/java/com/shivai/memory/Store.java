@@ -16,8 +16,11 @@ final class Store extends SQLiteOpenHelper {
         long id; long seconds; String text,name,candidate,kind,key,originalText,reviewText; int segment=-1; boolean edited;
         Line(long id,long s,String t,String n,String c,String k){this.id=id;seconds=s;text=t;name=n;candidate=c;kind=k;}
         boolean hasCandidate(){return candidate!=null&&!candidate.trim().isEmpty();}
-        String displayName(){if(hasCandidate()&&"Unknown speaker".equals(name))return candidate;if("Unknown speaker".equals(name)&&key!=null&&key.startsWith("unknown:"))return "Possible speaker "+key.substring(8);return name;}
-        String identityNote(){if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";if("intro_conflict".equals(kind))return "Stated name conflicts with voice evidence · verify manually";
+        String displayName(){if(hasCandidate()&&"Unknown speaker".equals(name)&&!Arrays.asList("mixed_voice","low_confidence_intro","transcript_conflict","intro_conflict","owner_conflict").contains(kind))return candidate;if("Unknown speaker".equals(name)&&key!=null&&key.startsWith("unknown:"))return "Possible speaker "+key.substring(8);return name;}
+        String identityNote(){if("mixed_voice".equals(kind))return "Possible speaker change or mixed speech · verify manually"+(hasCandidate()?" · heard name: "+candidate:"");if("ambiguous_voice".equals(kind))return "Voice matches multiple profiles too closely · assign manually";if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";if("low_confidence_intro".equals(kind))return "Uncertain spoken name: "+candidate+" · verify before assigning";if("transcript_conflict".equals(kind))return "Conflicting spoken name: "+candidate+" · verify manually";if("intro_conflict".equals(kind))return "Stated name "+candidate+" conflicts with voice evidence · verify manually";
+            if("owner".equals(kind))return "Recognised by this person's own phone · unconfirmed";
+            if("owner_conflict".equals(kind))return "Phones disagree: "+candidate+" · verify manually";
+            if("shared_match".equals(kind))return "Shared voice profile · unverified";
             if("medium".equals(kind))return "Possible voice match · unconfirmed";
             if("intro_match".equals(kind))return "Matched to name stated in this conversation · unconfirmed";
             if("legacy".equals(kind))return "Suggested name · unconfirmed (older recording)";
@@ -28,6 +31,62 @@ final class Store extends SQLiteOpenHelper {
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
     Store(Context c){super(c,"shivai.db",null,7);}
+    // Overwrite deleted conversations and voice features instead of leaving
+    // their bytes in unused database pages.
+    @Override public void onConfigure(SQLiteDatabase db){
+        super.onConfigure(db);
+        try(Cursor c=db.rawQuery("PRAGMA secure_delete=ON",null)){c.moveToFirst();}
+    }
+    // Long recordings update passages by position; without this each save scans every passage.
+    @Override public void onOpen(SQLiteDatabase db){
+        super.onOpen(db);if(!db.isReadOnly())db.execSQL("CREATE INDEX IF NOT EXISTS lines_position ON lines(memory_id,segment_index)");
+    }
+    synchronized BackupFile.Data backup(long owner){
+        List<BackupFile.Person> people=new ArrayList<>();List<BackupFile.Memory> all=new ArrayList<>();
+        for(Person p:people())people.add(new BackupFile.Person(p.id,p.name,p.source,p.samples));
+        for(Memory m:memories("")){
+            List<BackupFile.Line> rows=new ArrayList<>();
+            for(Line l:lines(m.id))rows.add(new BackupFile.Line(l.seconds,l.segment,l.edited,l.text,l.name,l.candidate,l.kind,l.key,l.originalText,l.reviewText));
+            all.add(new BackupFile.Memory(m.date,m.language,m.engine,"recording".equals(m.state)?"interrupted":m.state,rows));
+        }
+        return new BackupFile.Data(owner,people,all);
+    }
+    /** Adds what is missing and never replaces or deletes existing data.
+     * All or nothing. @return people added, conversations added, new owner profile id */
+    synchronized long[] restore(BackupFile.Data data){
+        List<Person> present=people();Set<String> have=new HashSet<>();
+        for(Memory m:memories(""))have.add(m.date+"|"+m.language+"|"+m.count);
+        Map<String,String> keys=new HashMap<>();long addedPeople=0,addedMemories=0,owner=0;
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            for(BackupFile.Person p:data.people){
+                long id=0;
+                for(Person q:present)if(q.name.equalsIgnoreCase(p.name)&&q.source.equals(p.source)&&q.samples.size()==p.samples.size()){
+                    boolean same=true;for(int i=0;i<p.samples.size();i++)if(SpeakerMath.cosine(p.samples.get(i),q.samples.get(i))<.9999)same=false;
+                    if(same){id=q.id;break;}
+                }
+                if(id==0){
+                    ContentValues v=new ContentValues();v.put("name",p.name);v.put("vector","[]");v.put("source",p.source);id=db.insertOrThrow("people",null,v);addedPeople++;
+                    for(double[] sample:p.samples){
+                        StringBuilder a=new StringBuilder("[");for(int i=0;i<sample.length;i++){if(i>0)a.append(',');a.append(sample[i]);}
+                        ContentValues s=new ContentValues();s.put("person_id",id);s.put("vector",a.append(']').toString());db.insertOrThrow("campp_samples",null,s);
+                    }
+                }
+                keys.put("person:"+p.id,"person:"+id);if(p.id==data.owner&&data.owner!=0)owner=id;
+            }
+            for(BackupFile.Memory m:data.memories){
+                if(!have.add(m.date+"|"+m.language+"|"+m.lines.size()))continue;
+                ContentValues v=new ContentValues();v.put("date",m.date);v.put("language",m.language);v.put("engine",m.engine);v.put("state",m.state);
+                long id=db.insertOrThrow("memories",null,v);addedMemories++;
+                for(BackupFile.Line l:m.lines){
+                    Line row=new Line(0,l.seconds,l.text,l.name,l.candidate,l.kind);row.segment=l.segment;row.edited=l.edited;row.originalText=l.original;row.reviewText=l.review;
+                    row.key=l.key!=null&&l.key.startsWith("person:")?keys.get(l.key):l.key;
+                    ContentValues r=lineValues(row);r.put("memory_id",id);db.insertOrThrow("lines",null,r);
+                }
+            }
+            db.setTransactionSuccessful();return new long[]{addedPeople,addedMemories,owner};
+        }finally{db.endTransaction();}
+    }
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'local')");
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete')");
@@ -132,7 +191,7 @@ final class Store extends SQLiteOpenHelper {
     private static ContentValues lineValues(Line l){
         ContentValues v=new ContentValues();v.put("seconds",l.seconds);v.put("text",l.text);v.put("name",l.name);
         v.put("candidate",l.candidate);v.put("candidate_kind",l.kind);v.put("candidate_key",l.key);
-        v.put("segment_index",l.segment);v.put("review_text",l.reviewText);if(l.originalText!=null)v.put("original_text",l.originalText);return v;
+        v.put("segment_index",l.segment);if(l.edited)v.put("edited",1);v.put("review_text",l.reviewText);if(l.originalText!=null)v.put("original_text",l.originalText);return v;
     }
     synchronized boolean applyRefinement(long memoryId,String engine,List<Line> refined){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
@@ -159,11 +218,12 @@ final class Store extends SQLiteOpenHelper {
         List<Memory> out=new ArrayList<>();
         String sql="SELECT m.id,m.date,m.language,COUNT(l.id),m.engine,m.state FROM memories m LEFT JOIN lines l ON l.memory_id=m.id ";
         String[] args=null;
-        if(!search.trim().isEmpty()){sql+="WHERE EXISTS (SELECT 1 FROM lines x WHERE x.memory_id=m.id AND (x.text LIKE ? OR x.name LIKE ? OR x.candidate LIKE ?)) ";String q="%"+search+"%";args=new String[]{q,q,q};}
+        if(!search.trim().isEmpty()){sql+="WHERE EXISTS (SELECT 1 FROM lines x WHERE x.memory_id=m.id AND (x.text LIKE ? ESCAPE '!' OR x.name LIKE ? ESCAPE '!' OR x.candidate LIKE ? ESCAPE '!')) ";String q="%"+search.trim().replace("!","!!").replace("%","!%").replace("_","!_")+"%";args=new String[]{q,q,q};}
         sql+=" GROUP BY m.id ORDER BY m.date DESC";
         try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext()){Memory m=new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4));m.state=c.getString(5);out.add(m);}}return out;
     }
-    static String engineLabel(String engine){return "whisper".equals(engine)?"Whisper":"mixed".equals(engine)?"Whisper + Vosk":"Vosk";}
+    static String engineLabel(String engine){return "indic".equals(engine)?"IndicConformer":"indic_mixed".equals(engine)?"IndicConformer + Vosk":"whisper".equals(engine)?"Whisper":"mixed".equals(engine)?"Whisper + Vosk":"Vosk";}
+    synchronized String memoryLanguage(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT language FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):Models.EN;}}
     synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){
         List<Line> out=new ArrayList<>();
@@ -175,17 +235,39 @@ final class Store extends SQLiteOpenHelper {
         if(speaker!=null||clear){v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");}
         else if(!text.equals(line.text)){
             NameDetector.Intro intro=NameDetector.find(text);
-            if(intro!=null){v.put("candidate",intro.name);v.put("candidate_kind","intro");v.putNull("candidate_key");}
+            if(intro!=null){v.put("candidate",intro.name);v.put("candidate_kind",NameDetector.contradictory(text)?"transcript_conflict":intro.weakSyntax?"low_confidence_intro":"intro");v.putNull("candidate_key");}
             else if(line.hasCandidate()){v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");}
         }
         getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(line.id)});
     }
     synchronized void rename(long id,String name){ContentValues v=new ContentValues();v.put("name",name);v.put("edited",1);v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");getWritableDatabase().update("lines",v,"id=?",new String[]{String.valueOf(id)});}
+    static SpeakerReview.Passage reviewPassage(Line l){
+        return new SpeakerReview.Passage(l.id,l.key,l.kind,l.name,l.candidate,l.text,l.reviewText,l.originalText,l.edited);
+    }
+    synchronized boolean confirmReviewedGroup(long memoryId,String key,List<SpeakerReview.Passage> reviewed,String name){
+        if(!SpeakerReview.validName(name)||key==null||reviewed==null||reviewed.isEmpty()||reviewed.size()>SpeakerReview.MAX_BATCH)return false;
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            Map<Long,Line> current=new HashMap<>();for(Line line:lines(memoryId))current.put(line.id,line);
+            Set<Long> seen=new HashSet<>();
+            // All-or-nothing. Inference may refine a group while its dialog is open.
+            for(SpeakerReview.Passage row:reviewed){
+                if(row==null||!key.equals(row.key)||!seen.add(row.id))return false;
+                Line live=current.get(row.id);
+                if(live==null||!row.same(reviewPassage(live)))return false;
+            }
+            ContentValues values=new ContentValues();values.put("name",name.trim());values.put("edited",1);
+            values.putNull("candidate");values.putNull("candidate_kind");values.putNull("candidate_key");
+            for(SpeakerReview.Passage row:reviewed)
+                if(db.update("lines",values,"memory_id=? AND id=? AND edited=0",new String[]{Long.toString(memoryId),Long.toString(row.id)})!=1)return false;
+            db.setTransactionSuccessful();return true;
+        }finally{db.endTransaction();}
+    }
     synchronized void confirmMatches(long memoryId,String candidate){confirmMatches(memoryId,candidate,null);}
     synchronized void confirmMatches(long memoryId,String candidate,String key){
         ContentValues v=new ContentValues();v.put("name",candidate);v.put("edited",1);v.putNull("candidate");v.putNull("candidate_kind");v.putNull("candidate_key");
-        if(key==null)getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key IS NULL AND name=? AND candidate_kind='high'",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});
-        else getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key=? AND name=? AND candidate_kind='high'",new String[]{String.valueOf(memoryId),candidate,key,"Unknown speaker"});
+        if(key==null)getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key IS NULL AND name=? AND candidate_kind='high' AND edited=0 AND review_text IS NULL",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});
+        else getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key=? AND name=? AND candidate_kind='high' AND edited=0 AND review_text IS NULL",new String[]{String.valueOf(memoryId),candidate,key,"Unknown speaker"});
     }
     synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("cloud_reviews","memory_id=?",a);db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}}
 }

@@ -39,3 +39,4 @@ test('routes all three providers, denies private/unchecked input, and stops on p
 test('refuses incomplete billing acknowledgement',()=>{
  assert.throws(()=>createServer({SHIVAI_ACCESS_TOKEN:TOKEN,GPT_ENABLE:'true'}),/credit-only/);
 });
+

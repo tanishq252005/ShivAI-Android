@@ -1,0 +1,21 @@
+s1 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=1233 text=My name is Rahul.  I will send the report on Monday
+s2 WER=11.1% exact_name=false facts=true claim_preserved=true time_ms=1077 text=Hello my name is Pri.  The meeting starts tomorrow
+s3 WER=9.1% exact_name=false facts=true claim_preserved=true time_ms=1198 text=My name is Argent I will finish the project by Friday
+s4 WER=60.0% exact_name=false facts=false claim_preserved=false time_ms=956 text=My name is Rome, the oh
+s5 WER=10.0% exact_name=true facts=true claim_preserved=false time_ms=994 text=We decided not to lunch until the testing is complete
+s6 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=910 text=Please send the final report by Monday morning
+s7 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=893 text=My name is Rahul.  I will send the report on Monday
+s8 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=702 text=My name is Priya, the deadline is Tuesday
+s9 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=1047 text=We need to submit the report tomorrow, not today
+s10 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=1211 text=The total budget is ten thousand rupees do not spend more
+h1 WER=10.0% exact_name=false facts=true claim_preserved=true time_ms=1029 text=My name is Ga.  Please submit the invoice by Thursday
+h2 WER=9.1% exact_name=false facts=true claim_preserved=true time_ms=1098 text=Hello, my name is AntiT I will review the proposal tomorrow
+h3 WER=40.0% exact_name=false facts=false claim_preserved=false time_ms=1077 text=My name is a brown object is back thousand rupees
+h4 WER=10.0% exact_name=false facts=true claim_preserved=true time_ms=962 text=My name is Samuel.  We should not change the deadline
+h5 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=752 text=Five people will attend the meeting on Friday
+h6 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=904 text=The client has approved the second version of the design
+h7 WER=12.5% exact_name=true facts=false claim_preserved=false time_ms=797 text=Please do not send the document before month
+h8 WER=28.6% exact_name=true facts=false claim_preserved=false time_ms=717 text=The estimated cost is two lapes
+AGGREGATE WER=11.05% names=3/10 false_names=0 unsupported_names=0 wrong_supported_names=0 critical_facts=14/18 claim_facts=13/18 supported_correct_names=0/10 silence=true mean_ms=975
+Exception in thread "main" java.lang.AssertionError: Controlled synthetic quality gate not met; do not release
+	at com.shivai.memory.WhisperQualityReport.main(WhisperQualityReport.java:52)

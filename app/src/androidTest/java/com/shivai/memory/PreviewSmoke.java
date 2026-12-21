@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.util.Locale;
 import org.json.JSONObject;
 import java.util.Arrays;
+import java.util.List;
 
 /** Runs only in the CI test APK against a freshly installed preview. */
 public final class PreviewSmoke extends Instrumentation {
@@ -38,10 +39,11 @@ public final class PreviewSmoke extends Instrumentation {
         }
         return output.append(new JSONObject(recognizer.getFinalResult()).optString("text")).toString().trim();
     }
+    private boolean fixtureNameSupported;
     private String whisperFixture(Context ctx,LiveWhisper live,String name,byte[] audio)throws Exception{
         File pcm=new File(ctx.getCacheDir(),name);
         try{
-            try(FileOutputStream out=new FileOutputStream(pcm)){out.write(audio);}
+            AudioVault.write(pcm,audio);
             SpeechSegments.Segment clip=new SpeechSegments.Segment(pcm,0,"",null,0,0,0,0);
             long start=android.os.SystemClock.elapsedRealtime();
             require(live.offer(clip),"Whisper worker did not accept fixture");
@@ -49,6 +51,7 @@ public final class PreviewSmoke extends Instrumentation {
             require(clip.liveDone,"Live Whisper did not complete before QA deadline");
             require(clip.liveError==null,"Live Whisper error: "+clip.liveError);
             String result=clip.liveText==null?"":clip.liveText;
+            fixtureNameSupported=clip.whisperNameSupported&&clip.whisperMean>=.78;
             Log.i("ShivAiSmoke","Whisper "+name+" synthetic text="+result+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-start));
             return result;
         }finally{pcm.delete();}
@@ -91,6 +94,31 @@ public final class PreviewSmoke extends Instrumentation {
             if(error.get()!=null)throw error.get();
         }finally{runOnMainSync(activity::finish);}
     }
+    /** The display must stay on for the whole capture and be released after it. */
+    private void checkCaptureKeepsScreenOn(Context ctx)throws Throwable{
+        MainActivity activity=(MainActivity)startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        final int flag=android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        try{
+            require(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED,"microphone permission granted for QA");
+            final boolean[] held={false};
+            runOnMainSync(()->{activity.begin(null,false);held[0]=(activity.getWindow().getAttributes().flags&flag)!=0;});
+            require(held[0],"screen kept on while recording");
+            android.os.SystemClock.sleep(6000);
+            if(activity.captureActive()){
+                require(RecordingService.active(),"recording service running");
+                ctx.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                android.os.SystemClock.sleep(5000);
+                require(activity.captureActive()&&RecordingService.active(),"recording continues in the background");
+                Log.i("ShivAiSmoke","BACKGROUND_RECORDING_PASS");
+            }else Log.w("ShivAiSmoke","BACKGROUND_RECORDING_SKIPPED: emulator microphone unavailable");
+            runOnMainSync(activity::stop);
+            long end=android.os.SystemClock.elapsedRealtime()+120000;
+            while(activity.captureActive()&&android.os.SystemClock.elapsedRealtime()<end)android.os.SystemClock.sleep(200);
+            require(!activity.captureActive(),"recording finishes after Stop");
+            android.os.SystemClock.sleep(1000);
+            require(!RecordingService.active(),"recording service stops with the recording");
+        }finally{runOnMainSync(activity::finish);}
+    }
     private void click(Activity activity,int id){
         View view=activity.findViewById(id);
         require(view!=null&&view.isEnabled()&&view.performClick(),"navigation control "+id);
@@ -119,6 +147,7 @@ public final class PreviewSmoke extends Instrumentation {
         try {
             Context ctx = getTargetContext();
             checkNavigation(ctx);
+            checkCaptureKeepsScreenOn(ctx);
             try (Store store = new Store(ctx)) {
                 checkMigration(store);
                 long memory = store.save("en-in", "vosk", Arrays.asList(
@@ -131,6 +160,7 @@ public final class PreviewSmoke extends Instrumentation {
                 store.correct(line, "We will meet Tuesday", "Riya", false);
                 require("We will meet Tuesday".equals(store.lines(memory).get(0).text), "corrected passage");
                 require(!store.memories("Tuesday").isEmpty(), "search corrected passage");
+                require(store.memories("%").isEmpty()&&store.memories("_").isEmpty(),"search treats wildcards as plain text");
                 store.deleteMemory(memory);
                 Store.Line checked=new Store.Line(0,0,"The report is ready","Unknown speaker",null,null);
                 checked.segment=0;checked.originalText="the report ready";
@@ -170,6 +200,31 @@ public final class PreviewSmoke extends Instrumentation {
                 require(store.memories("").stream().anyMatch(m->m.id==draft&&"interrupted".equals(m.state)),"interrupted session recovered");
                 store.confirmMatches(draft,"Same name","person:1");
                 require("Unknown speaker".equals(store.lines(draft).get(1).name),"group confirmation uses profile key");
+                Store.Line u1=new Store.Line(0,2,"First passage","Unknown speaker",null,null);u1.segment=2;u1.key="unknown:1";
+                Store.Line u2=new Store.Line(0,3,"Second passage","Unknown speaker",null,null);u2.segment=3;u2.key="unknown:1";
+                Store.Line u3=new Store.Line(0,4,"Other passage","Unknown speaker",null,null);u3.segment=4;u3.key="unknown:2";
+                long reviewMemory=store.save("en-in","vosk",Arrays.asList(u1,u2,u3));
+                List<Store.Line> reviewRows=store.lines(reviewMemory);
+                List<SpeakerReview.Passage> reviewed=Arrays.asList(Store.reviewPassage(reviewRows.get(0)),Store.reviewPassage(reviewRows.get(1)));
+                Store.Line changed=new Store.Line(0,3,"Second passage changed","Unknown speaker",null,null);changed.segment=3;changed.key="unknown:1";
+                store.applyRefinement(reviewMemory,"mixed",Arrays.asList(changed));
+                require(!store.confirmReviewedGroup(reviewMemory,"unknown:1",reviewed,"Test speaker"),"stale group cannot overwrite refined text");
+                require("Unknown speaker".equals(store.lines(reviewMemory).get(0).name),"stale group is atomic");
+                reviewRows=store.lines(reviewMemory);
+                reviewed=Arrays.asList(Store.reviewPassage(reviewRows.get(0)),Store.reviewPassage(reviewRows.get(1)));
+                require(store.confirmReviewedGroup(reviewMemory,"unknown:1",reviewed,"Test speaker"),"explicit current group confirms reviewed rows");
+                require("Test speaker".equals(store.lines(reviewMemory).get(0).name)&&"Unknown speaker".equals(store.lines(reviewMemory).get(2).name),"unreviewed group unchanged");
+                store.deleteMemory(reviewMemory);
+                double[] saved1=new double[512];saved1[3]=1;long original=store.savePerson("Backup fixture",saved1);
+                Store.Line kept=new Store.Line(0,4,"Backup passage","Unknown speaker","Backup fixture","high");kept.segment=0;kept.key="person:"+original;
+                long keptMemory=store.save("en-in","vosk",Arrays.asList(kept));
+                BackupFile.Data copy=store.backup(original);
+                long[] nothing=store.restore(copy);require(nothing[0]==0&&nothing[1]==0,"restoring twice adds nothing");
+                store.deleteMemory(keptMemory);store.deletePerson(original);
+                long[] added=store.restore(copy);require(added[0]==1&&added[1]>=1&&added[2]>0,"backup restores what was deleted");
+                Store.Memory returned=store.memories("Backup passage").get(0);
+                require(("person:"+added[2]).equals(store.lines(returned.id).get(0).key),"restored passage points to the restored voice");
+                store.deleteMemory(returned.id);store.deletePerson(added[2]);
                 store.correct(store.lines(draft).get(0),"We will meet Tuesday","Same name",false);
                 Store.Line corrected1=new Store.Line(0,0,"We will meet Friday","Unknown speaker",null,null);corrected1.segment=0;
                 Store.Line corrected2=new Store.Line(0,1,"The report is now ready","Unknown speaker",null,null);corrected2.segment=1;corrected2.reviewText="The report is not ready";
@@ -187,6 +242,11 @@ public final class PreviewSmoke extends Instrumentation {
             byte[] reference=fixture("english-reference.pcm");
             require(reference.length>32000,"Reference speech asset present");
             require(sample.length > 32000, "English speech fixture");
+            if(!Models.available(ctx,Models.HI)){
+                require(!Models.available(ctx,Models.HI),"compact pack absent before installation");
+                try(InputStream pack=getContext().getAssets().open("hi-in.zip")){Models.installHindi(ctx,pack);}
+                require(Models.available(ctx,Models.HI),"verified Hindi import activates model");
+            }
             for (String language : new String[]{"en-in", "hi-in"}) {
                 long loadStart=android.os.SystemClock.elapsedRealtime();
                 Model model = new Model(Models.unpack(ctx, language).getAbsolutePath());
@@ -195,7 +255,7 @@ public final class PreviewSmoke extends Instrumentation {
                     Recognizer recognizer = new Recognizer(model, 16000f);
                     try {
                         recognizer.acceptWaveForm(silence, silence.length);
-                        require(recognizer.getFinalResult() != null, "Vosk result for "+language);
+                        require(new JSONObject(recognizer.getFinalResult()).optString("text").trim().isEmpty(), "Vosk silence result for "+language);
                         if ("en-in".equals(language)) {
                             long decodeStart=android.os.SystemClock.elapsedRealtime();
                             String recognized=voskFixture(recognizer,sample).toLowerCase(Locale.ROOT);
@@ -224,19 +284,58 @@ public final class PreviewSmoke extends Instrumentation {
                 require(repeated.vector!=null&&SpeakerMath.cosine(speech.vector,repeated.vector)>.95,"repeatable same-fixture CAM++ embedding");
                 Log.i("ShivAiSmoke","CAM++ same synthetic fixture similarity="+SpeakerMath.cosine(speech.vector,repeated.vector));
             }
+            String qualityFailure=null;
             LiveWhisper live=new LiveWhisper(ctx,Models.EN);
             try{
+                require(whisperFixture(ctx,live,"smoke-silence.pcm",silence).trim().isEmpty(),"Whisper must not invent words for silence");
                 String referenceText=whisperFixture(ctx,live,"smoke-reference.pcm",reference);
                 double wer=SpeechAccuracy.wordErrorRate(REFERENCE,referenceText);
                 NameDetector.Intro intro=NameDetector.find(referenceText);
                 boolean nameCorrect=intro!=null&&"Rahul".equalsIgnoreCase(intro.name);
                 Log.i("ShivAiSmoke","Whisper reference WER="+wer+" name_correct="+nameCorrect);
-                require(wer<=.35,"Whisper synthetic reference WER exceeded 35%: "+wer);
+                require(wer<=.10,"Whisper synthetic reference WER exceeded 10%: "+wer);
                 require(nameCorrect,"Whisper synthetic introduction did not extract Rahul");
                 String recognized=whisperFixture(ctx,live,"smoke-original.pcm",sample).toLowerCase(Locale.ROOT);
                 require(recognized.contains("report")&&recognized.contains("monday"),"Whisper original fixture keywords: "+recognized);
+                NameDetector.Intro spelled=NameDetector.find(recognized);
+                require(spelled!=null&&"Tanishq".equalsIgnoreCase(spelled.name),"Spelled self-introduction must be recognized");
+                int words=0,edits=0,names=0,correctNames=0,falseNames=0,facts=0,cases=0,supportedCorrect=0,wrongSupported=0,claimFacts=0;
+                int missingClips=0;
+                for(String corpus:new String[]{"speech-benchmark","speech-held-out"}){
+                    String manifest=new String(fixture(corpus+"/references.tsv"),java.nio.charset.StandardCharsets.UTF_8);
+                    for(String row:manifest.split("\n")){
+                        if(row.trim().isEmpty())continue;
+                        String[] fields=row.split("\t",-1);require(fields.length==3,"Benchmark manifest");
+                        byte[] clip;
+                        try{clip=fixture(corpus+"/"+fields[0]+".pcm");}
+                        catch(java.io.IOException absent){missingClips++;continue;}
+                        String output=whisperFixture(ctx,live,"benchmark-"+fields[0]+".pcm",clip);
+                        int count=SpeechAccuracy.words(SpeechAccuracy.numbersAsWords(fields[2])).size();
+                        Log.i("ShivAiSmoke","Benchmark strict WER="+SpeechAccuracy.wordErrorRate(fields[2],output));double w=SpeechAccuracy.numberAwareErrorRate(fields[2],output);words+=count;edits+=(int)Math.round(w*count);
+                        NameDetector.Intro found=NameDetector.find(output);
+                        boolean matchName=fields[1].isEmpty()?found==null:found!=null&&fields[1].equalsIgnoreCase(found.name);
+                        if(!fields[1].isEmpty()){names++;if(matchName){correctNames++;if(fixtureNameSupported)supportedCorrect++;}}else if(!matchName)falseNames++;
+                        if(found!=null&&!matchName&&fixtureNameSupported)wrongSupported++;
+                        boolean matchFacts=CriticalFacts.tokens(fields[2]).equals(CriticalFacts.tokens(output));
+                        if(matchFacts)facts++;
+                        if(matchFacts&&CriticalFacts.claimCues(fields[2]).equals(CriticalFacts.claimCues(output))&&!CriticalFacts.conflictingCurrency(output))claimFacts++;
+                        cases++;
+                        Log.i("ShivAiSmoke","Benchmark "+corpus+" "+fields[0]+" WER="+w+" exact_name="+matchName+" facts="+matchFacts);
+                    }
+                }
+                double overall=(double)edits/words;
+                Log.i("ShivAiSmoke","Benchmark aggregate WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases);
+                if(missingClips>0)qualityFailure="speech accuracy not fully measured: "+missingClips+" test clips are not in the repository";
+                else if(!(overall<=.05&&correctNames==names&&falseNames==0&&facts==cases&&claimFacts==cases&&wrongSupported==0&&supportedCorrect>=Math.ceil(.80*names)))qualityFailure="Controlled quality corpora did not meet acceptance: WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases;
             }finally{live.seal();require(live.await(70000),"Whisper worker did not exit after sealing");}
-            result.putString("stream", "\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixtures and reference WER/name, Silero, CAM++, live Whisper JNI\n");
+            // Report working functions separately from recognition accuracy. The
+            // accuracy targets are unchanged and still fail the overall check.
+            String functional="\nSHIVAI_FUNCTIONAL_PASS\n";
+            if(qualityFailure!=null){
+                result.putString("stream",functional+"SHIVAI_QUALITY_FAIL: "+qualityFailure+"\n");
+                finish(Activity.RESULT_CANCELED,result);return;
+            }
+            result.putString("stream", functional+"\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixtures and reference WER/name, Silero, CAM++, live Whisper JNI\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);

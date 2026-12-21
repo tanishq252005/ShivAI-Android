@@ -55,7 +55,12 @@ grep -Fq android.permission.RECORD_AUDIO "$qa/package.txt" || { echo "::error::M
 if grep -Fq android.permission.INTERNET "$qa/package.txt"; then echo "::error::Offline preview requests Internet permission"; exit 1; fi
 adb shell am force-stop "$pkg"
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm grant "$pkg" android.permission.RECORD_AUDIO
 adb shell am instrument -w "$pkg.test/com.shivai.memory.PreviewSmoke" | tee "$qa/android-smoke.log"
 adb logcat -d -s ShivAiSmoke:I ShivAiWhisper:I ShivAi:W > "$qa/speech-results.log"
+if grep -Fq 'SHIVAI_QUALITY_FAIL' "$qa/android-smoke.log"; then
+  echo "::error::The app works on the emulator, but speech accuracy is still below the release targets. See android-smoke.log"
+  exit 1
+fi
 grep -Fq 'SHIVAI_SMOKE_PASS' "$qa/android-smoke.log" || { echo "::error::Runtime smoke failed; see android-smoke.log"; exit 1; }
 if grep -Fq 'SHIVAI_SMOKE_FAIL' "$qa/android-smoke.log"; then exit 1; fi

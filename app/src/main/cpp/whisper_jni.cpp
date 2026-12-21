@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <whisper.h>
+#include "whisper_decode_config.h"
 #include <algorithm>
 #include <cstdint>
 #include <chrono>
@@ -60,27 +61,13 @@ Java_com_shivai_memory_WhisperEngine_nativeDecode(JNIEnv* env, jclass, jlong ptr
     std::vector<float> samples(n);
     for (jsize i=0;i<n;++i) samples[i]=static_cast<float>(shorts[i])/32768.0f;
     const std::string lang=string_arg(env,language);
-    auto params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.n_threads=std::max(1,std::min(static_cast<int>(threads),4));
-    params.language=lang.empty()?"auto":lang.c_str();
-    params.translate=false;
-    params.no_context=true;
-    params.no_timestamps=true;
-    params.print_progress=false;
-    params.print_realtime=false;
-    params.print_timestamps=false;
-    params.print_special=false;
-    params.temperature=0.0f;
-    params.temperature_inc=0.0f;
-    params.max_tokens=128;
-    params.greedy.best_of=1;
-    params.no_speech_thold=0.6f;
-    // Encoder context in 20ms frames. Retain the entire clip plus padding.
-    // Keep the full context for automatic language detection.
-    if(lang=="en"||lang=="hi"){
-        const int frames=(n+319)/320;
-        params.audio_ctx=std::min(whisper_n_audio_ctx(ctx),std::max(512,((frames+224+63)/64)*64));
+    if(!shivai_has_signal(samples)){
+        const char skipped[]="0\n\n";
+        auto result=env->NewByteArray(3);
+        if(result)env->SetByteArrayRegion(result,0,3,reinterpret_cast<const jbyte*>(skipped));
+        return result;
     }
+    auto params=shivai_decode_params(ctx,n,lang,static_cast<int>(threads));
     const auto started=std::chrono::steady_clock::now();
     __android_log_print(ANDROID_LOG_INFO,"ShivAiWhisper","decode audio_ms=%d audio_ctx=%d threads=%d",(int)(n/16),params.audio_ctx,params.n_threads);
     InferenceDeadline deadline{std::chrono::steady_clock::now()+std::chrono::milliseconds(std::max(1000,std::min(static_cast<int>(timeout_ms),120000)))};
@@ -92,12 +79,11 @@ Java_com_shivai_memory_WhisperEngine_nativeDecode(JNIEnv* env, jclass, jlong ptr
     if (code != 0) {
         fail(env, "Whisper failed to decode this audio segment"); return nullptr;
     }
-    std::string text;
-    const int count=whisper_full_n_segments(ctx);
-    for(int i=0;i<count;++i) {
-        const char* s=whisper_full_get_segment_text(ctx,i);
-        if(s){if(!text.empty())text+=' ';text+=s;}
-    }
+    const auto decoded=shivai_collect(ctx);
+    std::string text=std::to_string(decoded.mean)+"\n";
+    for(const auto& span:decoded.scores)
+        text+=std::to_string(span.start)+":"+std::to_string(span.end)+":"+std::to_string(span.score)+",";
+    text+="\n"+decoded.text;
     auto result=env->NewByteArray(static_cast<jsize>(text.size()));
     if(result&&!text.empty())env->SetByteArrayRegion(result,0,static_cast<jsize>(text.size()),reinterpret_cast<const jbyte*>(text.data()));
     return result;

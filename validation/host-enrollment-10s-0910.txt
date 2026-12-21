@@ -1,0 +1,17 @@
+kal-clean previous=false candidate=true clear_windows=3 conflict=false
+kal-repeat previous=false candidate=true clear_windows=3 conflict=false
+kal-gaps previous=false candidate=false clear_windows=0 conflict=true
+kal-mixed previous=false candidate=false clear_windows=1 conflict=true
+slt-clean previous=true candidate=true clear_windows=3 conflict=false
+slt-repeat previous=true candidate=true clear_windows=3 conflict=false
+slt-gaps previous=false candidate=true clear_windows=3 conflict=false
+slt-mixed previous=true candidate=true clear_windows=3 conflict=false
+rms-clean previous=true candidate=true clear_windows=3 conflict=false
+rms-repeat previous=true candidate=true clear_windows=3 conflict=false
+rms-gaps previous=false candidate=true clear_windows=3 conflict=false
+rms-mixed previous=true candidate=false clear_windows=1 conflict=true
+CLEAN enrollment old=4/6 new=6/6; GAPS old=0/3 new=2/3; MIXED UNSAFE ACCEPTANCES old=2/3 new=1/3
+RECOGNITION previous registered_profiles=2 held_out_known=4/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+RECOGNITION candidate registered_profiles=3 held_out_known=8/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+Exception in thread "main" java.lang.AssertionError: Enrollment quality gate not met
+	at com.shivai.memory.EnrollmentReplayReport.main(EnrollmentReplayReport.java:86)

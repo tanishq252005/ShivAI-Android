@@ -23,3 +23,4 @@ final class LiveDraft {
         return out.length()==0 ? "Listening for speech…" : out.toString();
     }
 }
+

@@ -1,0 +1,26 @@
+Profile kal accepted enrollment clips=1
+Profile slt accepted enrollment clips=2
+Profile rms accepted enrollment clips=3
+kal-3 expected=kal winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.519
+kal-4 expected=kal winner=kal tier=2 best=0.833 second=0.212 half_similarity=0.713
+slt-3 expected=slt winner=slt tier=2 best=0.845 second=0.348 half_similarity=0.767
+slt-4 expected=slt winner=slt tier=2 best=0.853 second=0.331 half_similarity=0.762
+rms-3 expected=rms winner=rms tier=2 best=0.905 second=0.392 half_similarity=0.849
+rms-4 expected=rms winner=rms tier=2 best=0.878 second=0.348 half_similarity=0.786
+awb-0 expected=awb winner=rms tier=0 best=0.500 second=0.241 half_similarity=0.657
+awb-1 expected=awb winner=rms tier=0 best=0.480 second=0.272 half_similarity=0.814
+awb-2 expected=awb winner=rms tier=0 best=0.548 second=0.245 half_similarity=0.822
+awb-3 expected=awb winner=rms tier=0 best=0.464 second=0.271 half_similarity=0.749
+awb-4 expected=awb winner=rms tier=0 best=0.485 second=0.236 half_similarity=0.845
+kal16-0 expected=kal winner=kal tier=0 best=0.602 second=0.238 half_similarity=0.505
+kal16-1 expected=kal winner=kal tier=1 best=0.725 second=0.244 half_similarity=0.730
+kal16-2 expected=kal winner=kal tier=0 best=0.614 second=0.227 half_similarity=0.662
+kal16-3 expected=kal winner=kal tier=0 best=0.658 second=0.253 half_similarity=0.648
+kal16-4 expected=kal winner=kal tier=1 best=0.746 second=0.263 half_similarity=0.709
+kal-slt expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.291
+kal-rms expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.216
+slt-awb expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.204
+rms-awb expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.371
+SYNTHETIC CAM++ profiles=3 known_matches=7/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+Exception in thread "main" java.lang.AssertionError: Synthetic speaker checks failed; real-speaker calibration still required
+	at com.shivai.memory.SpeakerEmbeddingReport.main(SpeakerEmbeddingReport.java:49)

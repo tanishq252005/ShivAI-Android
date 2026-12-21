@@ -29,3 +29,4 @@ for filename,url,expected in FILES:
             if tmp.exists():tmp.unlink()
     if digest(dest)!=expected:raise RuntimeError("Unexpected hash: "+filename)
     print("Verified",filename,dest.stat().st_size)
+

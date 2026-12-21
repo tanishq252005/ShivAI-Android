@@ -1,0 +1,19 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> shivai-backend@0.7.0 test
+> node --test *.test.mjs
+
+✔ Grok is disabled by default; requires a separate credit acknowledgement (18.726457ms)
+✔ authenticated streaming, consent, speaker labels, final result and persistent session cap (35.558019ms)
+✔ Groq STT is disabled by default, and config requires explicit Free tier acknowledgement (35.447282ms)
+✔ validates PCM and attestation, wraps it in WAV, uses real Groq contract, persists quota and never exposes key (41.755307ms)
+✔ routes all three providers, denies private/unchecked input, and stops on persistent quotas (74.712619ms)
+✔ refuses incomplete billing acknowledgement (0.54615ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 256.536941

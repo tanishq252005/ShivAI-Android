@@ -12,8 +12,10 @@ final class LocalVoice implements AutoCloseable {
     static final String MODEL = "models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
     static final int RATE=16000, WINDOW=512, MAX_SAMPLES=24*RATE;
     static final class Features {
-        final boolean vadAvailable; final int speechSamples; final double[] vector;
-        Features(boolean available,int samples,double[] v){vadAvailable=available;speechSamples=samples;vector=v;}
+        final boolean vadAvailable, inconsistent, provisional; final int speechSamples; final double[] vector;
+        Features(boolean available,int samples,double[] v){this(available,samples,v,false);}
+        Features(boolean available,int samples,double[] v,boolean mixed){this(available,samples,v,mixed,false);}
+        Features(boolean available,int samples,double[] v,boolean mixed,boolean weak){vadAvailable=available;speechSamples=samples;vector=v;inconsistent=mixed;provisional=weak;}
         int frames(){return speechSamples/160;} // 10 ms of detected speech, not Vosk frame count
     }
     private Vad vad;
@@ -63,25 +65,24 @@ final class LocalVoice implements AutoCloseable {
     }
     Features finish() {
         if(vad==null)return new Features(false,0,null);
-        OnlineStream stream=null;double[] vector=null;
+        double[] vector=null;boolean inconsistent=false,provisional=false;
         try {
             if(used>0){Arrays.fill(window,used,WINDOW,0f);vad.acceptWaveform(window);}
             vad.flush();drain();
             if(extractor!=null&&speechCount>=RATE&&speech!=null){
+                // Two independent halves for longer speech. Avoid attributing
+                // a likely mixed-speaker utterance to one averaged voice.
                 try{
-                    stream=extractor.createStream();
-                    stream.acceptWaveform(Arrays.copyOf(speech,speechCount),RATE);
-                    stream.inputFinished();
-                    if(extractor.isReady(stream)){
-                        float[] embedding=extractor.compute(stream);
-                        double[] raw=new double[embedding.length];
-                        for(int i=0;i<embedding.length;i++)raw[i]=embedding[i];
-                        vector=SpeakerMath.normalize(raw);
-                    }
+                    if(speechCount>=4*RATE){
+                        int middle=speechCount/2;
+                        double[] left=embed(0,middle),right=embed(middle,speechCount);
+                        VoiceConsistency.Result result=VoiceConsistency.combine(left,right);
+                        if(result.inconsistent)result=VoiceConsistency.resolve(left,right,embed(0,speechCount));
+                        vector=result.vector;inconsistent=result.inconsistent;provisional=result.provisional;
+                    }else vector=embed(0,speechCount);
                 }catch(Exception | LinkageError e){android.util.Log.w("ShivAi","CAM++ utterance skipped");}
-                finally{if(stream!=null)stream.release();}
             }
-            return new Features(true,speechCount,vector);
+            return new Features(true,speechCount,vector,inconsistent,provisional);
         }catch(Exception | LinkageError e){
             disableVad();return new Features(false,0,null);
         }finally{
@@ -90,9 +91,20 @@ final class LocalVoice implements AutoCloseable {
             Arrays.fill(window,0f);used=0;speechCount=0;
         }
     }
+    private double[] embed(int from,int to){
+        OnlineStream stream=extractor.createStream();
+        try{
+            stream.acceptWaveform(Arrays.copyOfRange(speech,from,to),RATE);
+            stream.inputFinished();if(!extractor.isReady(stream))return null;
+            float[] embedding=extractor.compute(stream);double[] raw=new double[embedding.length];
+            for(int i=0;i<embedding.length;i++)raw[i]=embedding[i];
+            return SpeakerMath.normalize(raw);
+        }finally{stream.release();}
+    }
     private void disableVad(){if(vad!=null)try{vad.release();}catch(Exception | LinkageError ignored){}vad=null;}
     @Override public void close(){
         if(extractor!=null)try{extractor.release();}catch(Exception | LinkageError ignored){}extractor=null;
         disableVad();if(speech!=null)Arrays.fill(speech,0f);Arrays.fill(window,0f);
     }
 }
+

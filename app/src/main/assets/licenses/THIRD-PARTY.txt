@@ -11,3 +11,5 @@ Sherpa-ONNX v2.0.4 Android library (Apache 2.0), https://github.com/k2-fsa/sherp
 Silero VAD (MIT), https://github.com/snakers4/silero-vad
 CAM++ / 3D-Speaker pretrained English VoxCeleb model for private evaluation: https://github.com/modelscope/3D-Speaker
 Check the exact model weights' license, dependency notices, and redistribution rights before release.
+
+Optional experimental Hindi CTC: AI4Bharat IndicConformer (MIT); pinned conversion https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8/tree/a8ffc1367991f55519533c4f83f5bc383a7a35a4. See IndicConformer-MIT.txt. Model weights not bundled.

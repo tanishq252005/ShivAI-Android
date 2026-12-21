@@ -46,3 +46,4 @@ test('validates PCM and attestation, wraps it in WAV, uses real Groq contract, p
   await close(s);s=createServer(env,fetcher);base=await listen(s);assert.equal((await send()).status,429);assert.equal(calls,2);
  }finally{if(s.listening)await close(s);rmSync(dir,{recursive:true,force:true});}
 });
+

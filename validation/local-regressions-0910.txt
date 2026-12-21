@@ -1,0 +1,134 @@
+PASS: English/Hindi self-introduction, provisional same-session identity, registered voice, unknown rejection and consent.
+PASS: numeric formatting, Indian grouping, dates, times and negation stay distinct
+PASS: enrollment speech duration, consistency, selected profile and near-tie safeguards (synthetic vectors)
+LiveDraftTest passed
+PASS: bounded live priority, FIFO and stop behavior
+PASS: name-span confidence and Unicode coverage, no inference from whole sentence
+PASS: note extraction, English/Hindi sample cases, filler, negation, speaker tiers.
+PASS: encrypted profile round trip, wrong key, tamper, truncation, bounds and invalid vectors
+PASS: 0.9.2 regression cases (text and synthetic vector tests; no real-speaker accuracy claim)
+Speaker vector arithmetic PASS (synthetic vectors only; no real-world accuracy claim)
+PASS: explicit group review rejects stale, edited, disputed, ambiguous and shared matches
+PASS: WER substitutions, deletions, insertions, Unicode and critical numbers
+TranscriptPolicyTest passed
+PASS: exact model hash, wrong contents, truncated and oversized pack rejection
+PASS: two-window agreement and mixed-evidence abstention
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+OK
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.013s
+
+OK
+s1 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=2818 text=My name is Rahul, I will send the report on Monday.
+s2 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=3452 text=Hello, my name is Priya, the meeting starts tomorrow.
+s3 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=2690 text=My name is Arjun, I will finish the project by Friday.
+s4 WER=40.0% exact_name=false facts=true claim_preserved=false time_ms=2760 text=My name is Ron, the picture is 5,000 rupees.
+s5 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=3768 text=We decided not to launch until the testing is complete.
+s6 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=3104 text=Please send the final report by Monday morning.
+s7 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=2410 text=My name is Rahul, I will send the report on Monday.
+s8 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=2311 text=My name is Priya, the deadline is Tuesday.
+s9 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=2473 text=We need to submit the report tomorrow, not today.
+s10 WER=18.2% exact_name=true facts=true claim_preserved=true time_ms=3407 text=The total budget is 10,000 rupees do not spend more.
+h1 WER=10.0% exact_name=false facts=true claim_preserved=true time_ms=2530 text=My name is Geha, please submit the invoice by Thursday.
+h2 WER=9.1% exact_name=false facts=true claim_preserved=true time_ms=2873 text=Hello, my name is Entity. I will review the proposal tomorrow.
+h3 WER=30.0% exact_name=false facts=false claim_preserved=false time_ms=2958 text=My name is Vipram, the budget is $8,000 rupees.
+h4 WER=10.0% exact_name=false facts=true claim_preserved=true time_ms=2447 text=My name is Samir, we should not change the deadline.
+h5 WER=12.5% exact_name=true facts=true claim_preserved=true time_ms=2607 text=5 people will attend the meeting on Friday.
+h6 WER=0.0% exact_name=true facts=true claim_preserved=true time_ms=2968 text=The client has approved the second version of the design.
+h7 WER=12.5% exact_name=true facts=false claim_preserved=false time_ms=3065 text=Please do not send the document before launching.
+h8 WER=14.3% exact_name=true facts=true claim_preserved=true time_ms=2072 text=The estimated cost is 2 lakh rupees.
+AGGREGATE WER=8.72% names=5/10 false_names=0 unsupported_names=9 wrong_supported_names=0 critical_facts=16/18 claim_facts=15/18 supported_correct_names=1/10 silence=true mean_ms=2817
+Exception in thread "main" java.lang.AssertionError: Controlled synthetic quality gate not met; do not release
+	at com.shivai.memory.WhisperQualityReport.main(WhisperQualityReport.java:52)
+s1 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=My name is Rahul, I will send the report on Monday.
+s2 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=Hello, my name is Priya, the meeting starts tomorrow.
+s3 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=My name is Arjun, I will finish the project by Friday.
+s4 USE_WHISPER_REVIEW WER=40.0% name=false facts=true primary=My name is Ron, the picture is 5,000 rupees.
+s5 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=We decided not to launch until the testing is complete.
+s6 ACCEPT WER=0.0% name=true facts=true primary=Please send the final report by Monday morning.
+s7 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=My name is Rahul, I will send the report on Monday.
+s8 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=My name is Priya, the deadline is Tuesday.
+s9 USE_WHISPER_REVIEW WER=0.0% name=true facts=true primary=We need to submit the report tomorrow, not today.
+s10 USE_WHISPER_REVIEW WER=18.2% name=true facts=true primary=The total budget is 10,000 rupees do not spend more.
+h1 USE_WHISPER_REVIEW WER=10.0% name=false facts=true primary=My name is Geha, please submit the invoice by Thursday.
+h2 USE_WHISPER_REVIEW WER=9.1% name=false facts=true primary=Hello, my name is Entity. I will review the proposal tomorrow.
+h3 USE_WHISPER_REVIEW WER=30.0% name=false facts=false primary=My name is Vipram, the budget is $8,000 rupees.
+h4 USE_WHISPER_REVIEW WER=10.0% name=false facts=true primary=My name is Samir, we should not change the deadline.
+h5 USE_WHISPER_REVIEW WER=12.5% name=true facts=true primary=5 people will attend the meeting on Friday.
+h6 ACCEPT WER=0.0% name=true facts=true primary=The client has approved the second version of the design.
+h7 USE_WHISPER_REVIEW WER=12.5% name=true facts=false primary=Please do not send the document before launching.
+h8 USE_WHISPER_REVIEW WER=14.3% name=true facts=true primary=The estimated cost is 2 lakh rupees.
+PIPELINE WER=8.72% exact_names=5/10 critical_facts=16/18 whisper_primary=18/18 reviewed=16 sensitive_errors_flagged=6 sensitive_errors_unflagged=0
+Profile kal accepted enrollment clips=1
+Profile slt accepted enrollment clips=2
+Profile rms accepted enrollment clips=3
+kal-3 expected=kal winner=kal tier=0 best=0.790 second=0.313 half_similarity=0.609
+kal-4 expected=kal winner=kal tier=2 best=0.783 second=0.255 half_similarity=0.627
+slt-3 expected=slt winner=slt tier=2 best=0.843 second=0.354 half_similarity=0.802
+slt-4 expected=slt winner=slt tier=2 best=0.855 second=0.357 half_similarity=0.731
+rms-3 expected=rms winner=rms tier=2 best=0.888 second=0.343 half_similarity=0.838
+rms-4 expected=rms winner=rms tier=2 best=0.892 second=0.364 half_similarity=0.835
+awb-0 expected=awb winner=rms tier=0 best=0.528 second=0.300 half_similarity=0.651
+awb-1 expected=awb winner=rms tier=0 best=0.524 second=0.286 half_similarity=0.799
+awb-2 expected=awb winner=rms tier=0 best=0.476 second=0.251 half_similarity=0.830
+awb-3 expected=awb winner=rms tier=0 best=0.515 second=0.284 half_similarity=0.812
+awb-4 expected=awb winner=rms tier=0 best=0.445 second=0.222 half_similarity=0.788
+kal16-0 expected=kal winner=kal tier=0 best=0.666 second=0.279 half_similarity=0.534
+kal16-1 expected=kal winner=kal tier=0 best=0.644 second=0.232 half_similarity=0.634
+kal16-2 expected=kal winner=kal tier=0 best=0.827 second=0.231 half_similarity=0.571
+kal16-3 expected=kal winner=kal tier=0 best=0.704 second=0.242 half_similarity=0.614
+kal16-4 expected=kal winner=kal tier=1 best=0.708 second=0.263 half_similarity=0.610
+kal-slt expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.228
+kal-rms expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.272
+slt-awb expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.224
+rms-awb expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.379
+SYNTHETIC CAM++ profiles=3 known_matches=6/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+Exception in thread "main" java.lang.AssertionError: Synthetic speaker checks failed; real-speaker calibration still required
+	at com.shivai.memory.SpeakerEmbeddingReport.main(SpeakerEmbeddingReport.java:49)
+Profile kal accepted enrollment clips=1
+Profile slt accepted enrollment clips=2
+Profile rms accepted enrollment clips=3
+kal-3 expected=kal winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.519
+kal-4 expected=kal winner=kal tier=2 best=0.833 second=0.212 half_similarity=0.713
+slt-3 expected=slt winner=slt tier=2 best=0.845 second=0.348 half_similarity=0.767
+slt-4 expected=slt winner=slt tier=2 best=0.853 second=0.331 half_similarity=0.762
+rms-3 expected=rms winner=rms tier=2 best=0.905 second=0.392 half_similarity=0.849
+rms-4 expected=rms winner=rms tier=2 best=0.878 second=0.348 half_similarity=0.786
+awb-0 expected=awb winner=rms tier=0 best=0.500 second=0.241 half_similarity=0.657
+awb-1 expected=awb winner=rms tier=0 best=0.480 second=0.272 half_similarity=0.814
+awb-2 expected=awb winner=rms tier=0 best=0.548 second=0.245 half_similarity=0.822
+awb-3 expected=awb winner=rms tier=0 best=0.464 second=0.271 half_similarity=0.749
+awb-4 expected=awb winner=rms tier=0 best=0.485 second=0.236 half_similarity=0.845
+kal16-0 expected=kal winner=kal tier=0 best=0.602 second=0.238 half_similarity=0.505
+kal16-1 expected=kal winner=kal tier=1 best=0.725 second=0.244 half_similarity=0.730
+kal16-2 expected=kal winner=kal tier=0 best=0.614 second=0.227 half_similarity=0.662
+kal16-3 expected=kal winner=kal tier=0 best=0.658 second=0.253 half_similarity=0.648
+kal16-4 expected=kal winner=kal tier=1 best=0.746 second=0.263 half_similarity=0.709
+kal-slt expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.291
+kal-rms expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.216
+slt-awb expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.204
+rms-awb expected=mixed winner=null tier=0 best=-1.000 second=-1.000 half_similarity=0.371
+SYNTHETIC CAM++ profiles=3 known_matches=7/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+Exception in thread "main" java.lang.AssertionError: Synthetic speaker checks failed; real-speaker calibration still required
+	at com.shivai.memory.SpeakerEmbeddingReport.main(SpeakerEmbeddingReport.java:49)
+kal-clean previous=false candidate=true clear_windows=3 conflict=false
+kal-repeat previous=false candidate=false clear_windows=1 conflict=true
+kal-gaps previous=false candidate=false clear_windows=1 conflict=true
+kal-mixed previous=false candidate=false clear_windows=2 conflict=true
+slt-clean previous=true candidate=true clear_windows=3 conflict=false
+slt-repeat previous=true candidate=true clear_windows=3 conflict=false
+slt-gaps previous=false candidate=true clear_windows=3 conflict=false
+slt-mixed previous=true candidate=false clear_windows=2 conflict=true
+rms-clean previous=true candidate=true clear_windows=3 conflict=false
+rms-repeat previous=true candidate=true clear_windows=3 conflict=false
+rms-gaps previous=false candidate=true clear_windows=3 conflict=false
+rms-mixed previous=true candidate=false clear_windows=2 conflict=true
+CLEAN enrollment old=4/6 new=5/6; GAPS old=0/3 new=2/3; MIXED UNSAFE ACCEPTANCES old=2/3 new=0/3
+RECOGNITION previous registered_profiles=2 held_out_known=4/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+RECOGNITION candidate registered_profiles=3 held_out_known=8/11 wrong_known=0 unknown_false_matches=0/5 mixed_abstained=4/4
+Exception in thread "main" java.lang.AssertionError: Enrollment quality gate not met
+	at com.shivai.memory.EnrollmentReplayReport.main(EnrollmentReplayReport.java:86)

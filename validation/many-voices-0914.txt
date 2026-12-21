@@ -1,0 +1,7 @@
+REGISTRATION accepted=81/81 voices=27 with1=0 with2=0 with3=27
+OWNER samples=1 phones=27 known strong=90.4% any=92.2% (n=270) wrong_person strong=0 any=0 | strangers strong=0.00% any=0.16% (n=7020) | mixed strong=0/1080
+HOST5 samples=1 groups=60 known strong=90.4% any=92.2% (n=3000) wrong_person strong=0 any=0 | strangers strong=0.00% any=0.64% (n=13200) | mixed strong=0/2400
+OWNER samples=2 phones=27 known strong=91.5% any=99.3% (n=270) wrong_person strong=0 any=0 | strangers strong=0.00% any=0.24% (n=7020) | mixed strong=0/1080
+HOST5 samples=2 groups=60 known strong=91.6% any=99.2% (n=3000) wrong_person strong=0 any=0 | strangers strong=0.00% any=1.04% (n=13200) | mixed strong=0/2400
+OWNER samples=3 phones=27 known strong=91.9% any=99.3% (n=270) wrong_person strong=0 any=0 | strangers strong=0.00% any=0.30% (n=7020) | mixed strong=0/1080
+HOST5 samples=3 groups=60 known strong=91.9% any=99.2% (n=3000) wrong_person strong=0 any=0 | strangers strong=0.00% any=1.28% (n=13200) | mixed strong=0/2400

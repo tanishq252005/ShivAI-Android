@@ -24,13 +24,21 @@ final class SpeakerMath {
             count++;if(score>first){second=first;first=score;}else if(score>second)second=score;
         }
         if(count==0)return -1;
-        return count==1?first:(.65*first+.35*second);
+        // Two-sample consensus: a single very close sample cannot outweigh
+        // conflicting evidence from the next best independent enrollment.
+        return count==1?first:Math.min(.65*first+.35*second,second+.10);
     }
     static int tier(double best,double second,int frames){
         // These are research thresholds, not calibrated identity probabilities.
         if(frames>=100&&best>=.78&&best-second>=.12)return 2;
         if(frames>=100&&best>=.70&&best-second>=.08)return 1;
         return 0;
+    }
+    // A weakly consistent utterance may suggest a known local profile only
+    // with multiple enrollment samples and a larger separation from rivals.
+    // Never treat this as a verified match or use it for enrollment.
+    static boolean provisionalSuggestion(double best,double second,int frames,int samples){
+        return samples>=2&&frames>=400&&best>=.70&&best-second>=.20;
     }
     static class Average {
         double[] total; int frames;

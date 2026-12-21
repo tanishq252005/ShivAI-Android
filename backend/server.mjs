@@ -127,3 +127,4 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||8787);
  createServer().listen(port,host,()=>console.log('ShivAi review backend listening; requests and content are not logged.'));
 }
+

@@ -3,6 +3,10 @@ name: Build test APK
 on:
   workflow_dispatch:
     inputs:
+      compact_apk:
+        description: Build a smaller English-first test APK with Hindi available by verified import
+        type: boolean
+        default: false
       legacy_apks:
         description: Upload legacy 32-bit ARM and x86 APKs as well
         type: boolean
@@ -12,7 +16,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [release-prep-0.9.1, core-reliability-0.9.2]
+    branches: [release-prep-0.9.1, core-reliability-0.9.2, release-candidate-0.9.15]
 
 jobs:
   build:
@@ -62,7 +66,7 @@ jobs:
       - name: Test identity, notes and transcript refinement logic
         run: |
           mkdir -p /tmp/shivai-test
-          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest,TranscriptPolicyTest,LiveDraftTest,ReliabilityRegressionTest,ProfileTransferTest,EnrollmentQualityTest,SpeechAccuracyTest}.java
+          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest,TranscriptPolicyTest,LiveDraftTest,ReliabilityRegressionTest,ProfileTransferTest,EnrollmentQualityTest,SpeechAccuracyTest,CriticalFactsTest,LiveWorkQueueTest,VoiceConsistencyTest,VerifiedModelPackTest,NameEvidenceTest,SpeakerReviewTest,EverydaySpeechTest,ShareTextTest,RobustnessTest,MeetingMergeTest,LongRecordingTest}.java
           java -cp /tmp/shivai-test com.shivai.memory.SpeakerMathTest
           java -cp /tmp/shivai-test com.shivai.memory.NoteEngineTest app/src/main/assets/notes-model.tsv
           java -cp /tmp/shivai-test com.shivai.memory.ConversationIdentityTest
@@ -72,18 +76,30 @@ jobs:
           java -cp /tmp/shivai-test com.shivai.memory.ProfileTransferTest
           java -cp /tmp/shivai-test com.shivai.memory.EnrollmentQualityTest
           java -cp /tmp/shivai-test com.shivai.memory.SpeechAccuracyTest
+          java -cp /tmp/shivai-test com.shivai.memory.CriticalFactsTest
+          java -cp /tmp/shivai-test com.shivai.memory.LiveWorkQueueTest
+          java -cp /tmp/shivai-test com.shivai.memory.VoiceConsistencyTest
+          java -cp /tmp/shivai-test com.shivai.memory.VerifiedModelPackTest
+          java -cp /tmp/shivai-test com.shivai.memory.NameEvidenceTest
+          java -cp /tmp/shivai-test com.shivai.memory.SpeakerReviewTest
+          java -cp /tmp/shivai-test com.shivai.memory.EverydaySpeechTest app/src/main/assets/notes-model.tsv
+          java -cp /tmp/shivai-test com.shivai.memory.ShareTextTest
+          java -cp /tmp/shivai-test com.shivai.memory.MeetingMergeTest
+          java -cp /tmp/shivai-test com.shivai.memory.LongRecordingTest
+          java -cp /tmp/shivai-test com.shivai.memory.RobustnessTest app/src/main/assets/notes-model.tsv
           python3 tools/test_ui_gate.py
+          python3 tools/test_apk_packages.py
 
       - name: Build architecture-specific APKs
-        run: gradle -PshivaiSplitApks=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+        run: gradle -PshivaiSplitApks=true -PshivaiCompact=${{ inputs.compact_apk || false }} :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 
       - name: Verify package contents and measure download sizes
-        run: python3 tools/check_apk_packages.py
+        run: python3 tools/check_apk_packages.py ${{ inputs.compact_apk && '--compact' || '' }}
 
       - name: Upload ARM64 phone candidate (not yet device-validated)
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.6-arm64-v8a-candidate-apk
+          name: ShivAi-Android-v0.9.15${{ inputs.compact_apk && '-compact' || '' }}-arm64-v8a-candidate-apk
           path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           retention-days: 7
           if-no-files-found: error
@@ -91,7 +107,7 @@ jobs:
       - name: Upload x86_64 emulator candidate
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.6-x86_64-qa-apk
+          name: ShivAi-Android-v0.9.15${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
           path: app/build/outputs/apk/debug/app-x86_64-debug.apk
           retention-days: 1
           if-no-files-found: error
@@ -100,7 +116,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_apks
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.6-legacy-abi-apks
+          name: ShivAi-Android-v0.9.15${{ inputs.compact_apk && '-compact' || '' }}-legacy-abi-apks
           path: |
             app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
             app/build/outputs/apk/debug/app-x86-debug.apk
@@ -122,7 +138,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_release_bundle
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.6-unsigned-release-aab
+          name: ShivAi-Android-v0.9.15-unsigned-release-aab
           path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 3
           if-no-files-found: error
@@ -138,7 +154,7 @@ jobs:
   android-qa:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout QA scripts
         uses: actions/checkout@v5
@@ -146,7 +162,7 @@ jobs:
       - name: Download exact preview APK
         uses: actions/download-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.6-x86_64-qa-apk
+          name: ShivAi-Android-v0.9.15${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
           path: app/build/outputs/apk/debug
 
       - name: Download exact instrumented test APK

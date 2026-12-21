@@ -10,7 +10,31 @@ final class Models {
     private static boolean hasModel(File dir, String id) {
         return SPK.equals(id) ? new File(dir,"final.ext.raw").isFile() : new File(dir,"am/final.mdl").isFile();
     }
-    static File unpack(Context context, String id) throws IOException {
+    static final String HI_PACK="vosk-model-small-hi-0.22.zip";
+    static final long HI_PACK_BYTES=44458845L;
+    static final String HI_PACK_SHA="7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48";
+    static boolean available(Context context,String id){
+        if(hasModel(new File(new File(context.getFilesDir(),"models"),id),id))return true;
+        try(InputStream in=context.getAssets().open("models/"+id+".zip")){return true;}
+        catch(IOException e){return false;}
+    }
+    static synchronized void installHindi(Context context,InputStream input)throws IOException{
+        File root=new File(context.getFilesDir(),"models");
+        if(!root.exists()&&!root.mkdirs())throw new IOException("Cannot prepare storage");
+        if(hasModel(new File(root,HI),HI))return;
+        if(root.getUsableSpace()<HI_PACK_BYTES+150L*1024*1024)throw new IOException("Not enough space");
+        File packed=new File(root,"import-hi.partial");
+        try{
+            VerifiedModelPack.copy(input,packed,HI_PACK_BYTES,HI_PACK_SHA);
+            try(InputStream in=new BufferedInputStream(new FileInputStream(packed))){unpackStream(context,HI,in);}
+        }finally{packed.delete();}
+    }
+    static synchronized File unpack(Context context, String id) throws IOException {
+        File target=new File(new File(context.getFilesDir(),"models"),id);
+        if(hasModel(target,id))return target;
+        try(InputStream source=context.getAssets().open("models/"+id+".zip")){return unpackStream(context,id,source);}
+    }
+    private static File unpackStream(Context context,String id,InputStream input)throws IOException {
         File root = new File(context.getFilesDir(),"models");
         if (!root.exists() && !root.mkdirs()) throw new IOException("Cannot create model storage");
         File target = new File(root,id);
@@ -20,7 +44,7 @@ final class Models {
         if (!stage.mkdirs()) throw new IOException("Cannot prepare model");
         byte[] buffer=new byte[65536];
         long size=0;
-        try (ZipInputStream zin=new ZipInputStream(new BufferedInputStream(context.getAssets().open("models/"+id+".zip")))) {
+        try (ZipInputStream zin=new ZipInputStream(new BufferedInputStream(input))) {
             ZipEntry entry;
             while((entry=zin.getNextEntry())!=null){
                 String name=entry.getName();

@@ -16,8 +16,12 @@ final class NoteEngine {
     private String[] labels;
     private double[] bias;
     private static final Pattern CORRECTION=Pattern.compile("(?iu)^(?:no[, ]+|actually[, ]+|sorry[, ]+|instead[, ]+|rather[, ]+|correction\\b|wait[, ]+|make it\\b|नहीं[, ]+|बल्कि\\b|nahi[, ]+)"); 
-    private static final Pattern QUALIFIED=Pattern.compile("(?iu)\\b(?:maybe|might|could|possibly|probably|tentative|not|never|no|don['’]t|won['’]t|cannot|nahi|nahin)\\b|नहीं|मत|शायद");
+    private static final Pattern QUALIFIED=Pattern.compile("(?iu)\\b(?:maybe|might|could|possibly|probably|tentative|if|unless|assuming|provided that|not|never|no|don['’]t|won['’]t|cannot|nahi|nahin)\\b|नहीं|मत|शायद|अगर|यदि");
     private static final Pattern AMOUNT=Pattern.compile("(?iu)(?:[0-9०-९]|rupees|rs\\.?|inr|dollars|thousand|lakh|crore|hundred|रुपये|रुपए|हजार|लाख)");
+    private static final Pattern ACTION_CUE=Pattern.compile("(?iu)\\b(?:please|need to|have to|must|should|will send|will submit|will review|will complete|will finish|will share|will arrange|follow up|make sure|remember to|kr dena|kar dena|bhej dena|karna hai|bhejna hai)\\b|कृपया|भेज देना|करना है|पूरा करना");
+    private static final Pattern DECISION_CUE=Pattern.compile("(?iu)\\b(?:we agreed|we decided|we have decided|approved|finalized|finalised|confirmed|settled on|decided to|decided that|tay kiya|final kar diya)\\b|तय किया|निर्णय लिया|मंजूर किया");
+    private static final Pattern FACT_CUE=Pattern.compile("(?iu)\\b(?:budget|cost|price|deadline|due date|meeting starts|meeting is|meeting at|status|issue|requirement|total|invoice)\\b|बजट|समय|रुपये|रुपए|समस्या");
+    private static final Pattern QUESTION=Pattern.compile("(?iu)[?？]$|^(?:what|when|where|why|who|how|is there|are we|can we|could we|should we|kya|क्या)\\b");
     static final class Prediction { final String label; final double score; final int matched;
         Prediction(String l,double s,int n){label=l;score=s;matched=n;}
     }
@@ -61,6 +65,15 @@ final class NoteEngine {
         if(raw==null)return null;String t=clean(raw);
         List<String> tokens=words(t);if(SELF.matcher(t).find())return null;
         if(CORRECTION.matcher(raw.trim()).find())return new Note(lineId,seconds,"Correction — review earlier statement",t,TIMING.matcher(t).find(),1.4);
+        boolean timed=TIMING.matcher(t).find();
+        if(CriticalFacts.conflictingCurrency(t))return new Note(lineId,seconds,"Conflicting currency — review",t,timed,1.4);
+        boolean question=QUESTION.matcher(t).find();
+        boolean action=ACTION_CUE.matcher(t).find(),decision=DECISION_CUE.matcher(t).find(),fact=FACT_CUE.matcher(t).find();
+        boolean qualified=QUALIFIED.matcher(t).find();
+        if(tokens.size()>=3&&(action||decision||fact)){
+            String category=question?"Open question":qualified?"Qualified statement — review":decision?"Possible decision":action?"Possible action":"Key point";
+            return new Note(lineId,seconds,category,t,timed,1.05+(timed?.23:0));
+        }
         if(tokens.size()<=4&&AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,TIMING.matcher(t).find(),.9);
         if(tokens.size()<3){if(TIMING.matcher(t).find()||AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,TIMING.matcher(t).find(),.9);return null;}
         Prediction p=predict(t);boolean timing=TIMING.matcher(t).find();
@@ -70,7 +83,8 @@ final class NoteEngine {
         if(p.score<.46&&!timing)return null;
         String category=p.score>=.53&&"action".equals(p.label)?"Possible action":
                         p.score>=.53&&"decision".equals(p.label)?"Possible decision":"Key point";
-        if(QUALIFIED.matcher(t).find())category="Qualified statement — review";
+        if(question)category="Open question";
+        else if(QUALIFIED.matcher(t).find())category="Qualified statement — review";
         return new Note(lineId,seconds,category,t,timing,p.score+(timing?.23:0)+("Key point".equals(category)?0:.12));
     }
     List<Note> notesForLine(long lineId,long seconds,String raw){
@@ -79,7 +93,7 @@ final class NoteEngine {
         for(String sentence:raw.split("(?<=[.!?।])\\s+|[\\r\\n]+")){
             String part=sentence.trim();
             NameDetector.Intro intro=NameDetector.find(part);
-            if(intro!=null&&part.substring(0,intro.start).matches("(?iu)^(?:(?:hi|hello|hey|namaste|नमस्ते)[, ]*)?$")){
+            if(intro!=null&&!intro.weakSyntax&&part.substring(0,intro.start).matches("(?iu)^(?:(?:hi|hello|hey|namaste|नमस्ते)[, ]*)?$")){
                 // Keep subsequent content if a self-introduction is followed by further speech.
                 part=part.substring(intro.end).replaceFirst("^[\\s,.;:।-]*(?iu:and\\s+|aur\\s+|है\\s*|hai\\s+)?","").trim();
             }
@@ -87,11 +101,33 @@ final class NoteEngine {
         }
         return out;
     }
+    static String group(Note n,boolean disputed){
+        if(disputed||n.category.contains("review")||n.category.equals("Context needed")||n.category.equals("Open question"))return "Needs review";
+        if(n.category.equals("Possible action"))return "Action items";
+        if(n.category.equals("Possible decision"))return "Decisions";
+        return "Key facts";
+    }
     static List<Note> select(List<Note> notes){
         // De-duplicate exact extracted evidence within the same line; do not merge speakers.
-        List<Note> result=new ArrayList<>(notes);
+        List<Note> result=new ArrayList<>();Set<String> seen=new HashSet<>();
+        for(Note note:notes)if(seen.add(note.lineId+"\u001f"+note.text.trim().toLowerCase(Locale.ROOT)))result.add(note);
         // Keep all selected evidence; paginate the UI rather than hiding additional items.
         Collections.sort(result,(a,b)->Long.compare(a.seconds,b.seconds));
+        // Do not silently treat an earlier statement as a confirmed commitment
+        // when a nearby explicit correction may supersede it. Preserve both
+        // pieces of evidence; the user resolves any ambiguity.
+        for(int i=1;i<result.size();i++){
+            Note correction=result.get(i);
+            if(!correction.category.equals("Correction — review earlier statement"))continue;
+            Note earlier=result.get(i-1);
+            if(correction.seconds-earlier.seconds<=45 &&
+                    !earlier.category.contains("review") &&
+                    !earlier.category.equals("Open question")){
+                result.set(i-1,new Note(earlier.lineId,earlier.seconds,
+                        "Earlier statement — review nearby correction",
+                        earlier.text,earlier.timing,earlier.priority));
+            }
+        }
         return result;
     }
 }

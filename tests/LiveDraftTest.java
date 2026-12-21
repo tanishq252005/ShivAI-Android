@@ -17,3 +17,4 @@ public final class LiveDraftTest {
     }
     private static void check(boolean condition){if(!condition)throw new AssertionError("Live draft check failed");}
 }
+

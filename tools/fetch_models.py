@@ -60,3 +60,4 @@ if head!=revision:raise RuntimeError("Unexpected whisper.cpp source revision: "+
 licenses=project/"app/src/main/assets/licenses"
 (licenses/"Whisper-cpp-MIT.txt").write_bytes((upstream/"LICENSE").read_bytes())
 print("Verified whisper.cpp source",head)
+

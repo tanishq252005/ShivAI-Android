@@ -5,14 +5,29 @@ import java.util.regex.*;
 
 /** Conservative self-introduction extraction. All results are suggestions, never enrollment. */
 final class NameDetector {
-    private static final Pattern EXPLICIT=Pattern.compile("(?iu)(?<![\\p{L}\\p{M}])(?:my\\s+name\\s+(?:is|['’]s)|my\\s+name['’]s|i\\s+am\\s+called|i['’]m\\s+called|myself|call\\s+me|mera\\s+na+m(?:\\s+hai)?|मेरा\\s+नाम(?:\\s+है)?)\\s*[:,-]?\\s+");
-    private static final Pattern GREETING=Pattern.compile("(?iu)(?:^|[.!?।]\\s*)(?:hi|hello|hey|namaste|नमस्ते)[, !.-]*\\s+(?:i\\s+am|i['’]m|this\\s+is)\\s+");
-    private static final Pattern BARE=Pattern.compile("(?iu)(?:^|[.!?।]\\s*)(?:i\\s+am|i['’]m|this\\s+is)\\s+");
-    private static final Pattern HINGLISH=Pattern.compile("(?iu)(?:^|[.!?।]\\s*|(?:hi|hello|hey|namaste)[, ]+)(?:main|mein|mai|मैं)\\s+([\\p{L}\\p{M}]+(?:[ -][\\p{L}\\p{M}]+){0,2}?)\\s+(?:hoon|hun|hu|हूँ|हूं|हू)(?![\\p{L}\\p{M}])");
+    private static final Pattern EXPLICIT=Pattern.compile("(?iu)(?<![\\p{L}\\p{M}])(?:my\\s+name\\s+(?:is|['’]s)|my\\s+name['’]s|i\\s+am\\s+called|i['’]m\\s+called|call\\s+me|mera\\s+na+m(?:\\s+hai)?|मेरा\\s+नाम(?:\\s+है)?)\\s*[:,-]?\\s+");
+    private static final Pattern MYSELF=Pattern.compile("(?iu)(?:^\\s*|[.!?।]\\s*|(?:hi|hello|hey|namaste)[, ]+)myself\\s+");
+    private static final Pattern GREETING=Pattern.compile("(?iu)(?:^\\s*|[.!?।]\\s*)(?:hi|hello|hey|namaste|नमस्ते)[, !.-]*\\s+(?:i\\s+am|i['’]m|this\\s+is)\\s+");
+    private static final Pattern BARE=Pattern.compile("(?iu)(?:^\\s*|[.!?।]\\s*)(?:i\\s+am|i['’]m|this\\s+is)\\s+");
+    private static final Pattern HINGLISH=Pattern.compile("(?iu)(?:^\\s*|[.!?।]\\s*|(?:hi|hello|hey|namaste)[, ]+)(?:main|mein|mai|मैं)\\s+([\\p{L}\\p{M}]+(?:[ -][\\p{L}\\p{M}]+){0,2}?)\\s+(?:hoon|hun|hu|हूँ|हूं|हू)(?![\\p{L}\\p{M}])");
+    private static final Pattern SPELLED=Pattern.compile("(?i)[a-z](?:[ .-]+[a-z]){2,15}(?=\\s*(?:$|[,;.!?]|(?:and|aur|hai|hoon|i\\s+(?:will|can|am|have))\\b))");
+    private static final Pattern SPELL_FOLLOWUP=Pattern.compile("(?iu)^[,;.!?।\\s]*(?:spelled|spelt|(?:it['’]s|it\\s+is)\\s+spelled|i\\s+spell\\s+it|my\\s+name\\s+is\\s+spelled)\\s*[:,-]?\\s+([a-z](?:[ .-]+[a-z]){2,15})(?=\\s*(?:$|[,;.!?।]|(?:and|aur|i\\s+(?:will|can|am|have))\\b))");
     private static final Pattern WORD=Pattern.compile("[\\p{L}\\p{M}][\\p{L}\\p{M}'’.-]*");
-    private static final Set<String> STOP=new HashSet<>(Arrays.asList(("back later when please at on for if in after before and or but i we you he she they will would can could from am is are this that today tomorrow my your here working student hi hello thanks thank hai hoon hun aur main mein hu h nice meet good morning evening pleased glad a an the happy ready busy fine tired sorry hungry going trying looking feeling doing learning excited speaking talking meeting waiting recording calling starting stopping running studying watching listening sending making planning checking reviewing coming leaving sitting standing driving eating drinking confident sure confused interested available unavailable responsible concerned proud nervous late early online offline done finished named known not available there new unknown name someone nothing taxi doctor engineer बोल रहा रही से है हूँ हूं और मैं आज कल जी काम पढ़ रहा हूँ हूँगा हूं जीहां नमस्ते").split(" ")));
-    static final class Intro { final String name; final int start,end;
-        Intro(String n,int s,int e){name=n;start=s;end=e;}
+    private static final Set<String> STOP=new HashSet<>(Arrays.asList(("spelled spelt spell back later when please at on for if in after before and or but i we you he she they will would can could from am is are this that today tomorrow my your here working student hi hello thanks thank hai hoon hun aur main mein hu h nice meet good morning evening pleased glad a an the happy ready busy fine tired sorry hungry going trying looking feeling doing learning excited speaking talking meeting waiting recording calling starting stopping running studying watching listening sending making planning checking reviewing coming leaving sitting standing driving eating drinking confident sure confused interested available unavailable responsible concerned proud nervous late early online offline done finished named known not available there new unknown name someone nothing taxi doctor engineer manager founder developer teacher employee indian american okay ok बोल रहा रही से है हूँ हूं और मैं आज कल जी काम पढ़ रहा हूँ हूँगा हूं जीहां नमस्ते").split(" ")));
+    // Everyday words after "call me", "main ... hoon" or "this is" describe a
+    // state, place or time. They must never become a person or a voice alias.
+    private static final Set<String> ORDINARY=new HashSet<>(Arrays.asList((
+        "instead anyway quickly any every each over between next last this that these those then later once again asap immediately up whenever directly sometime sometimes anytime about regarding tonight now soon today first maybe if because since until till while around by with without from to via sir madam everyone everybody important urgent great awesome amazing outside inside home upstairs downstairs nearby alone free perfect correct wrong right true false serious normal "+
+        "theek thik thek teek ghar pe par ko ka ke ki se tak ja jaa aa aaya aayi aaunga raha rahi rahe rha rhi rhe gaya gayi kar karta karti yahan yaha wahan waha idhar udhar andar bahar taiyaar taiyar tayyar tayar bhi hi nahi nahin khush dukhi sahi galat bilkul thoda bahut bohot abhi kal aaj saath sath aapke aapka tumhare tumhara uske unke mere hamare lekin raste market kaam pareshan bimar beemar thaka thaki akela akeli "+
+        "में साथ आपके आपका तुम्हारे उसके उनके मेरे हमारे लेकिन रास्ते काम ठीक घर पर पे को का के की तक जा आ आया आयी आई रहे गया गयी गई कर करता करती यहाँ यहां वहाँ वहां इधर उधर अंदर बाहर तैयार भी ही नहीं खुश दुखी सही गलत बिल्कुल बिलकुल थोड़ा बहुत अभी परेशान बीमार थका थकी अकेला अकेली ऑफिस").split(" ")));
+    private static boolean ordinary(String word){
+        String w=word.toLowerCase(Locale.ROOT);
+        return STOP.contains(w)||ORDINARY.contains(w)||ORDINARY.contains(java.text.Normalizer.normalize(w,java.text.Normalizer.Form.NFC));
+    }
+    static final class Intro { final String name; final int start,end,nameStart,nameEnd; final boolean weakSyntax;
+        Intro(String n,int s,int e,int ns){this(n,s,e,ns,e);}
+        Intro(String n,int s,int e,int ns,int ne){this(n,s,e,ns,ne,false);}
+        Intro(String n,int s,int e,int ns,int ne,boolean weak){name=n;start=s;end=e;nameStart=ns;nameEnd=ne;weakSyntax=weak;}
     }
     private static String display(String value) {
         StringBuilder b=new StringBuilder();
@@ -22,35 +37,89 @@ final class NameDetector {
     private static Intro scan(String text, Pattern pattern, boolean requireBoundary){
         Matcher m=pattern.matcher(text);
         while(m.find()){
+            if(pattern==EXPLICIT||pattern==MYSELF){
+                Matcher spelled=SPELLED.matcher(text);spelled.region(m.end(),text.length());
+                if(spelled.lookingAt()){
+                    String joined=spelled.group().replaceAll("[ .-]","").toLowerCase(Locale.ROOT);
+                    return new Intro(display(joined),m.start(),spelled.end(),m.end());
+                }
+            }
             Matcher w=WORD.matcher(text);w.region(m.end(),text.length());
             StringBuilder n=new StringBuilder();int end=m.end(),count=0;boolean boundary=false;
             while(count<3&&w.find()){
                 String original=w.group(), token=original.replaceAll("[.]+$","");
                 if(!text.substring(end,w.start()).matches("\\s*")){boundary=true;break;}
-                if(token.isEmpty()||STOP.contains(token.toLowerCase(Locale.ROOT))){boundary=true;break;}
+                if(token.isEmpty()||ordinary(token)){boundary=true;break;}
+                // Recognize a deliberately spelled name, without removing the
+                // hyphen from a normal compound name such as Anne-Marie.
+                if(token.matches("(?i)^[a-z](?:[-.][a-z]){2,}$"))token=token.replaceAll("[-.]","").toLowerCase(Locale.ROOT);
                 if(n.length()>0)n.append(' ');n.append(token);end=w.end();count++;
                 if(original.endsWith(".")){boundary=true;break;}
             }
             if(end>=text.length()||text.substring(end).trim().matches("^[,;:!?।.].*"))boundary=true;
             // Greetings without explicit "name" require a clear boundary; do not guess long phrases.
-            if(count>0&&n.length()<=80&&(!requireBoundary||boundary||count<3))return new Intro(display(n.toString()),m.start(),end);
+            // "Call me ..." is usually a request to phone. Accept it only when the
+            // clause ends straight after the name, and only as a weak suggestion.
+            boolean request=pattern==EXPLICIT&&m.group().trim().matches("(?iu)call\\s+me[:,-]?");
+            if(request&&!text.substring(end).trim().matches("(?s)^(?:[,;:!?।.].*)?$"))continue;
+            if(count>0&&n.length()<=80&&(!requireBoundary||boundary||count<3))
+                return new Intro(display(n.toString()),m.start(),end,m.end(),end,request);
         }
         return null;
     }
+    static String spellingFollowup(String text){
+        if(text==null)return null;
+        Matcher spelling=SPELL_FOLLOWUP.matcher(text);
+        if(!spelling.find())return null;
+        return display(spelling.group(1).replaceAll("[ .-]","").toLowerCase(Locale.ROOT));
+    }
+    static boolean contradictory(String text){
+        if(text==null)return false;Intro first=find(text);if(first==null)return false;
+        int offset=first.end;
+        // Never infer a single identity for two different introductions.
+        // A spoken passage holds a few introductions at most; bound the work for long pasted text.
+        for(int checked=0;checked<20&&offset<text.length();checked++){
+            Intro next=find(text.substring(offset));if(next==null)break;
+            if(!first.weakSyntax&&!next.weakSyntax&&!first.name.equalsIgnoreCase(next.name))return true;
+            if(next.end<=0)break;offset+=next.end;
+        }
+        return false;
+    }
+    private static Intro earlier(Intro first,Intro next){
+        return next!=null&&(first==null||next.start<first.start)?next:first;
+    }
     static Intro find(String input){
         if(input==null)return null;
-        Intro explicit=scan(input,EXPLICIT,false);if(explicit!=null)return explicit;
-        Intro greeting=scan(input,GREETING,true);if(greeting!=null)return greeting;
+        Intro first=scan(input,EXPLICIT,false);
+        first=earlier(first,scan(input,MYSELF,true));
+        first=earlier(first,scan(input,GREETING,true));
         Intro bare=scan(input,BARE,true);
-        if(bare!=null){Matcher m=BARE.matcher(input);if(m.find()){
-            String spoken=input.substring(m.end(),bare.end).trim();if(!spoken.isEmpty()&&Character.isUpperCase(spoken.charAt(0)))return bare;
-        }}
+        if(bare!=null){
+            String spoken=input.substring(bare.nameStart,bare.nameEnd).trim();
+            // Vosk often produces lowercase. Only allow a weak suggestion for
+            // an isolated one-word lower-case introduction, never a voice alias.
+            boolean isolated=bare.name.indexOf(' ')==-1&&!spoken.toLowerCase(Locale.ROOT).endsWith("ing")&&input.substring(bare.end).trim().matches("[.!?।]*");
+            if(first==null&&!spoken.isEmpty()&&(Character.isUpperCase(spoken.charAt(0))||isolated))
+                first=earlier(first,new Intro(bare.name,bare.start,bare.end,bare.nameStart,bare.nameEnd,true));
+        }
         Matcher m=HINGLISH.matcher(input);
         while(m.find()){
             String value=m.group(1);boolean ok=true;
-            for(String word:value.split("\\s+"))if(STOP.contains(word.toLowerCase(Locale.ROOT)))ok=false;
-            if(ok&&value.length()<=80)return new Intro(display(value),m.start(),m.end());
+            for(String word:value.split("\\s+"))if(ordinary(word))ok=false;
+            if(ok&&value.length()<=80){first=earlier(first,new Intro(display(value),m.start(),m.end(),m.start(1),m.end(1)));break;}
         }
-        return null;
+        // An adjacent, explicit letter-by-letter spelling can be offered as
+        // a candidate even when the speech engine misheard the ordinary name.
+        // A differing name is intentionally weak: no learned voice alias.
+        if(first!=null){
+            Matcher spelling=SPELL_FOLLOWUP.matcher(input.substring(first.end));
+            if(spelling.find()){
+                String letters=spelling.group(1).replaceAll("[ .-]","").toLowerCase(Locale.ROOT);
+                String name=display(letters);
+                if(!name.equalsIgnoreCase(first.name))
+                    return new Intro(name,first.start,first.end+spelling.end(),first.end+spelling.start(1),first.end+spelling.end(1),true);
+            }
+        }
+        return first;
     }
 }

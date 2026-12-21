@@ -17,6 +17,25 @@ public class NoteEngineTest {
   check(SpeakerMath.tier(.73,.60,140)==1,"medium match");
   check(SpeakerMath.tier(.83,.80,140)==0,"ambiguous match rejected");
   check(SpeakerMath.tier(.92,.60,20)==0,"short sample rejected");
+  check(n.note(7,0,"Please send the invoice by Thursday.").category.equals("Possible action"),"explicit action");
+  check(n.note(8,0,"We agreed to approve the prototype.").category.equals("Possible decision"),"explicit decision");
+  check(n.note(9,0,"The budget is eight thousand rupees.").category.equals("Key point"),"explicit financial fact");
+  check(n.note(10,0,"Can we send the report tomorrow?").category.equals("Open question"),"question is not a task");
+  check(n.note(11,0,"We should not change the deadline.").category.contains("review"),"negative commitment routed to review");
+  check(NoteEngine.group(n.note(7,0,"Please send the invoice by Thursday."),true).equals("Needs review"),"disputed source not turned into action");
+  check(NoteEngine.select(java.util.Arrays.asList(a,a)).size()==1,"dedupe same evidence only");
+  check(NoteEngine.group(n.note(12,0,"If we get permission, we should launch tomorrow."),false).equals("Needs review"),"conditional action routed to review");
+  NoteEngine.Note earlier=n.note(20,5,"We should meet Monday.");
+  NoteEngine.Note later=n.note(21,9,"No, actually make it Tuesday.");
+  java.util.List<NoteEngine.Note> corrected=NoteEngine.select(java.util.Arrays.asList(earlier,later));
+  check(corrected.size()==2,"both evidence passages kept");
+  check(NoteEngine.group(corrected.get(0),false).equals("Needs review"),"earlier statement flagged");
+  check(corrected.get(0).lineId==20&&corrected.get(0).text.equals(earlier.text),"earlier source preserved");
+  check(NoteEngine.group(corrected.get(1),false).equals("Needs review"),"correction review");
+  NoteEngine.Note distant=n.note(22,70,"No, actually make it Tuesday.");
+  check(NoteEngine.select(java.util.Arrays.asList(earlier,distant)).get(0).category.equals("Possible action"),"distant statement unchanged");
+  check(NoteEngine.group(n.note(30,10,"The budget is $8000 rupees."),false).equals("Needs review"),"contradictory currency cannot become key fact");
   System.out.println("PASS: note extraction, English/Hindi sample cases, filler, negation, speaker tiers.");
  }
 }
+

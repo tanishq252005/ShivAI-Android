@@ -13,7 +13,8 @@ final class WhisperEngine implements AutoCloseable {
     private static final Semaphore SLOT=new Semaphore(1,true);
     private static final Object MODEL_LOCK=new Object();
     static { System.loadLibrary("shivai_whisper"); }
-    WhisperEngine(Context context)throws IOException{
+    WhisperEngine(Context context)throws IOException{this(context,false);}
+    WhisperEngine(Context context,boolean small)throws IOException{
         try {
             if(!SLOT.tryAcquire(2,TimeUnit.SECONDS))throw new IOException("Local Whisper already busy");
             ownsSlot=true;
@@ -22,6 +23,10 @@ final class WhisperEngine implements AutoCloseable {
         File dst; synchronized(MODEL_LOCK){
         File root=new File(context.getFilesDir(),"models");
         if(!root.exists()&&!root.mkdirs())throw new IOException("Cannot prepare local model storage");
+        if(small){
+            if(!WhisperPacks.deviceEligible(context)||!WhisperPacks.installed(context))throw new IOException("Selected Small model unavailable; choose Base in Settings.");
+            dst=WhisperPacks.file(context);
+        }else{
         dst=new File(root,"ggml-base-q5_1.bin");
         if(!dst.isFile()||dst.length()!=SIZE){
             File tmp=new File(root,"whisper.partial");tmp.delete();
@@ -34,22 +39,42 @@ final class WhisperEngine implements AutoCloseable {
             if(!tmp.renameTo(dst)){tmp.delete();throw new IOException("Cannot activate Whisper model");}
         }
         }
+        }
         handle=nativeCreate(dst.getAbsolutePath());
         if(handle==0)throw new IOException("Cannot initialize local Whisper");
         }catch(IOException | RuntimeException | Error e){close();throw e;}
     }
-    String decode(File audio,String language)throws IOException{
+    static final class Decoded {
+        final String text;final double mean;final boolean nameSupported;
+        Decoded(String text,double mean,boolean supported){this.text=text;this.mean=mean;nameSupported=supported;}
+    }
+    Decoded decode(File audio,String language)throws IOException{
         return decode(audio,language,false,60000);
     }
-    String decode(File audio,String language,boolean duringCapture,int timeoutMs)throws IOException{
-        int bytes=(int)audio.length();
+    Decoded decode(File audio,String language,boolean duringCapture,int timeoutMs)throws IOException{
+        byte[] raw=AudioVault.read(audio);int bytes=raw.length;
         if(bytes<3200||bytes>30*16000*2||bytes%2!=0)throw new IOException("Invalid PCM segment");
         short[] pcm=new short[bytes/2];
-        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(audio)))){
-            for(int i=0;i<pcm.length;i++){int lo=in.readUnsignedByte(),hi=in.readUnsignedByte();pcm[i]=(short)(lo|(hi<<8));}
-        }
+        for(int i=0;i<pcm.length;i++)pcm[i]=(short)((raw[2*i]&255)|((raw[2*i+1]&255)<<8));
+        java.util.Arrays.fill(raw,(byte)0);
         byte[] result=nativeDecode(handle,pcm,language,Math.max(1,Math.min(duringCapture?2:4,Runtime.getRuntime().availableProcessors())),Math.max(1000,Math.min(timeoutMs,60000)));
-        return result==null?"":new String(result,StandardCharsets.UTF_8).trim().replaceAll("\\s+"," ");
+        if(result==null)throw new IOException("Missing Whisper result");
+        String payload=new String(result,StandardCharsets.UTF_8);
+        int boundary=payload.indexOf('\n');
+        int second=payload.indexOf('\n',boundary+1);
+        if(boundary<1||second<0)throw new IOException("Invalid Whisper result");
+        try{
+            double mean=Double.parseDouble(payload.substring(0,boundary));
+            if(Double.isNaN(mean)||Double.isInfinite(mean)||mean<0||mean>1)throw new IOException("Invalid Whisper score");
+            String said=payload.substring(second+1);java.util.List<NameEvidence.Span> spans=new java.util.ArrayList<>();
+            String encoded=payload.substring(boundary+1,second);
+            for(String item:encoded.split(",")){
+                if(item.isEmpty())continue;String[] parts=item.split(":");
+                if(parts.length!=3)throw new IOException("Invalid token score");
+                spans.add(new NameEvidence.Span(Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),Double.parseDouble(parts[2])));
+            }
+            return new Decoded(said.trim().replaceAll("\\s+"," "),mean,NameEvidence.supported(said,spans));
+        }catch(NumberFormatException e){throw new IOException("Invalid Whisper score",e);}
     }
     @Override public void close(){try{if(handle!=0){nativeClose(handle);handle=0;}}finally{if(ownsSlot){ownsSlot=false;SLOT.release();}}}
     private static native long nativeCreate(String path);

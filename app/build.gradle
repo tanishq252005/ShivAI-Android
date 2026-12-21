@@ -1,6 +1,23 @@
 plugins { id 'com.android.application' }
 // Phone APKs carry only the native libraries for their own CPU architecture.
 def shivaiSplitApks = providers.gradleProperty('shivaiSplitApks').orElse('false').get().toBoolean()
+// Opt-in smaller initial download. The identical pinned Hindi ZIP can be
+// imported later, so neither the English nor the multilingual model is reduced.
+def shivaiCompact = providers.gradleProperty('shivaiCompact').orElse('false').get().toBoolean()
+def compactAssets = layout.buildDirectory.dir('generated/shivai-compact-assets')
+def compactTestAssets = layout.buildDirectory.dir('generated/shivai-compact-test-assets')
+if (shivaiCompact) {
+    tasks.register('prepareCompactAssets', Sync) {
+        from('src/main/assets') { exclude 'models/hi-in.zip' }
+        into(compactAssets)
+    }
+    tasks.register('prepareCompactTestAssets', Sync) {
+        from('src/main/assets/models') { include 'hi-in.zip' }
+        into(compactTestAssets)
+    }
+}
+// Release signing comes only from the environment. Never commit a keystore.
+def releaseStore = System.getenv('SHIVAI_KEYSTORE')
 android {
     namespace 'com.shivai.memory'
     compileSdk 36
@@ -9,10 +26,10 @@ android {
         applicationId 'com.shivai.memory'
         minSdk 23
         targetSdk 36
-        versionCode 15
+        versionCode 24
         testInstrumentationRunner 'com.shivai.memory.PreviewSmoke'
         testApplicationId 'com.shivai.memory.preview.test'
-        versionName '0.9.6'
+        versionName '0.9.15'
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
         if (!shivaiSplitApks) { ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' } }
     }
@@ -26,9 +43,28 @@ android {
             }
         }
     }
-    buildTypes { debug { applicationIdSuffix ".preview" } }
+    if (releaseStore) {
+        signingConfigs {
+            release {
+                storeFile file(releaseStore)
+                storePassword System.getenv('SHIVAI_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SHIVAI_KEY_ALIAS')
+                keyPassword System.getenv('SHIVAI_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix ".preview" }
+        release { if (releaseStore) { signingConfig signingConfigs.release } }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
     externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
+    if (shivaiCompact) {
+        sourceSets.main.assets.srcDirs = [compactAssets.get().asFile]
+        sourceSets.androidTest.assets.srcDir(compactTestAssets.get().asFile)
+    }
+    // The app calls sherpa-onnx through JNI only; these C/C++ API wrappers are never loaded.
+    packaging { jniLibs { excludes += ["**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so"] } }
     androidResources { noCompress += ['zip', 'bin', 'onnx'] }
 }
 dependencies {
@@ -39,3 +75,18 @@ dependencies {
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
 }
 
+
+if (shivaiCompact) {
+    tasks.named('preBuild').configure { dependsOn('prepareCompactAssets','prepareCompactTestAssets') }
+}
+
+if (shivaiCompact) {
+    tasks.configureEach { task ->
+        if (task.name == 'mergeDebugAssets' || task.name == 'mergeReleaseAssets') {
+            task.dependsOn('prepareCompactAssets')
+        }
+        if (task.name == 'mergeDebugAndroidTestAssets') {
+            task.dependsOn('prepareCompactTestAssets')
+        }
+    }
+}
