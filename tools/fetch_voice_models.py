@@ -25,7 +25,7 @@ FILES=[
 ]
 # English: NVIDIA Parakeet TDT-CTC 110M, int8 ONNX by sherpa-onnx.
 PARAKEET=(RELEASE+"asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2",{
-    "encoder.int8.onnx":"PIN","decoder.int8.onnx":"PIN","joiner.int8.onnx":"PIN","tokens.txt":"PIN"})
+    "encoder.int8.onnx":"0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657","decoder.int8.onnx":"f7c331c5504c2e593c76ed22b728e3f554af6c4a383dde862e719ced08b1da19","joiner.int8.onnx":"bf7dff69e9f2cdbe9943d70da358f38b361c115ba0105bae7e908e0d6ec782f6","tokens.txt":"450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"})
 def digest(p):
     h=hashlib.sha256()
     with p.open("rb") as f:
@@ -56,6 +56,6 @@ if missing:
 wrong=[]
 for name,expected in PARAKEET[1].items():
     path=ROOT/M/("parakeet-"+name);found=digest(path)
-    print("Verified" if found==expected else "PIN",name,found,path.stat().st_size)
+    print("Verified" if found==expected else "Unexpected",name,found,path.stat().st_size)
     if found!=expected:wrong.append(name)
 if wrong:raise RuntimeError("Unexpected Parakeet files: "+", ".join(wrong))
