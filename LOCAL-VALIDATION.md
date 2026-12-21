@@ -1,3 +1,5 @@
+> 0.9.15 note: the 18 `speech-benchmark` and `speech-held-out` clips in this repository were generated again with flite 2.2 (voices awb, slt, rms) because the original audio was not available. Emulator scores from 0.9.15 on are not directly comparable with the saved 0.9.10 results.
+
 # ShivAi 0.9.10 — local source checkpoint, NOT RELEASE READY
 
 **Date:** 21 December 2026. **Status: WITHHELD.** No APK build, GitHub push, provider calls, paid API use, or physical-device tests in this checkpoint.

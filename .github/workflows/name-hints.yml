@@ -1,0 +1,20 @@
+name: Name hint experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-candidate-0.9.15]
+    paths: [tools/benchmark_name_hints.py, .github/workflows/name-hints.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq flite ffmpeg && pip install --break-system-packages -q pywhispercpp==1.5.1 numpy
+      - name: Download and verify the app's Whisper model
+        run: |
+          curl -fsSL -o /tmp/base.bin "https://huggingface.co/ggerganov/whisper.cpp/resolve/f281eb45af861ab5e5297d23694b7d46e090c02c/ggml-base-q5_1.bin"
+          echo "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  /tmp/base.bin" | sha256sum -c
+      - run: python3 tools/benchmark_name_hints.py /tmp/base.bin
