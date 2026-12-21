@@ -12,12 +12,12 @@ vosk.SetLogLevel(-1)
 whisper=Model(sys.argv[1],n_threads=4,print_progress=False,print_realtime=False,redirect_whispercpp_logs_to=None)
 draft={"en":vosk.Model(sys.argv[2]),"hi":vosk.Model(sys.argv[3])}
 indic=sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model=sys.argv[4],tokens=sys.argv[5],num_threads=2)
-def refine(pcm,lang,pad):
+def refine(pcm,lang,pad,stamps=False):
     x=np.frombuffer(pcm,"<i2").astype(np.float32)/32768;z=np.zeros(int(pad*16000),np.float32);x=np.concatenate((z,x,z))
     if lang=="hi":
         s=indic.create_stream();s.accept_waveform(16000,x);indic.decode_stream(s);return s.result.text.strip()
     frames=(len(x)+319)//320
-    segs=whisper.transcribe(x,language="en",no_context=True,no_timestamps=True,temperature=0.0,temperature_inc=0.0,max_tokens=128,greedy={"best_of":1},audio_ctx=min(1500,max(1024,(frames+224+63)//64*64)))
+    segs=whisper.transcribe(x,language="en",no_context=True,no_timestamps=not stamps,temperature=0.0,temperature_inc=0.0,max_tokens=128,greedy={"best_of":1},audio_ctx=min(1500,max(1024,(frames+224+63)//64*64)))
     return " ".join(s.text.strip() for s in segs).strip()
 rms=lambda b:float(np.sqrt(np.mean(np.frombuffer(b,"<i2").astype(np.float64)**2))) if b else 0
 def cut(pcm,lang,pause):
@@ -34,6 +34,17 @@ def cut(pcm,lang,pause):
         begin=stop
     return out
 def words(t):return re.sub(r"[^\w\u0900-\u097f]+"," ",t.lower()).split()
+def opening(draft,checked):
+    """Draft words that Whisper skipped at the start of a passage."""
+    a,b=words(draft),words(checked)
+    if len(b)<3:return []
+    for i in range(1,min(7,len(a))):
+        if a[i]!=b[0]:continue
+        k=i+1;hits=1
+        for w in b[1:4]:
+            if w in a[k:k+3]:k=a.index(w,k)+1;hits+=1
+        if hits>=3:return a[:i]
+    return []
 def errors(a,b):
     d=list(range(len(b)+1))
     for i,x in enumerate(a,1):
@@ -48,16 +59,14 @@ def meeting(lang,offsets):
             row=item["row"];ref+=words(row["text"] if lang=="en" else " ".join(x[0] for x in row["lattice"]))
             pcm+=pcm16(get(row["audio"][0]["src"]))+bytes(int(.4*32000))
     return pcm,ref
-VARIANTS=[(False,0),(False,.3),(True,0),(True,.3),(True,.6)]
 def compare(label,lang,pcm,ref,show=False):
-    for pause in(False,True):
-        parts=cut(pcm,lang,pause);print(f"RESULT {label} pause={pause} draft WER={100*errors(ref,words(' '.join(t for _,t,_ in parts)))/len(ref):.1f}% passages={len(parts)}")
-        for p,pad in VARIANTS:
-            if p!=pause:continue
-            heard=[refine(x,lang,pad) for _,_,x in parts]
-            print(f"RESULT {label} pause={pause} pad={pad} checked WER={100*errors(ref,words(' '.join(heard)))/len(ref):.1f}% of {len(ref)} words")
-            if show:
-                for (at,t,_),h in zip(parts,heard):print("LINE",label,pause,pad,int(at),json.dumps({"draft":t,"checked":h},ensure_ascii=False))
+    parts=cut(pcm,lang,False);w=lambda h:f"{100*errors(ref,words(' '.join(h)))/len(ref):.1f}%"
+    for stamps in((False,True) if lang=="en" else (False,)):
+        heard=[refine(x,lang,0,stamps) for _,_,x in parts];found=[opening(t,h) for (_,t,_),h in zip(parts,heard)]
+        fixed=[" ".join(f)+" "+h for f,h in zip(found,heard)]
+        print(f"RESULT {label} timestamps={stamps} checked={w(heard)} openings_restored={w(fixed)} restored={sum(map(bool,found))}/{len(parts)} words={len(ref)}")
+        if show:
+            for (at,t,_),h in zip(parts,fixed):print("LINE",label,stamps,int(at),json.dumps({"draft":t,"checked":h},ensure_ascii=False))
 for name,lang,sha,url in CLIPS:
     data=get(url)
     if hashlib.sha256(data).hexdigest()!=sha:raise SystemExit("different file")
