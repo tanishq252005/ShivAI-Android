@@ -959,10 +959,10 @@ public class MainActivity extends Activity {
                 if(next!=null&&completed&&TranscriptPolicy.ACCURATE.equals(next.segments.mode))refinePending();
                 else showMemory(id);}
             catch(Exception e){
-                page="record";render();
+                final String reason=problem;page="record";render();
                 // Keep the words until they are saved or the user decides otherwise.
                 new AlertDialog.Builder(this).setTitle("Conversation not saved yet").setMessage("The phone could not save it, usually because storage is full. Free some space, then try again. Keep ShivAi open until then.").setCancelable(false)
-                    .setPositiveButton("Try again",(d,w)->finishCapture(selected,engine,lines,completed,problem,next,checkpoint))
+                    .setPositiveButton("Try again",(d,w)->finishCapture(selected,engine,lines,completed,reason,next,checkpoint))
                     .setNegativeButton("Discard",(d,w)->{if(next!=null)next.segments.close();}).show();
                 return;
             }
