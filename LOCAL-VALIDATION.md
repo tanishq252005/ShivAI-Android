@@ -115,3 +115,6 @@ Model binaries and third-party native source are not included. Use the existing 
 ## Long real speech, 0.9.18 (host computer, not a phone)
 tools/voice_samples.py joins public MonsoonASR recordings into meetings and cuts them the way the app does. Strict WER of the checked text: English 18.1-18.5% and 20.4-20.8%; Hindi (optional IndicConformer) 28.0% and 43.2-46.5%.
 Whisper sometimes skips the first words of a passage. Tried and rejected because no gain held on both halves: silence around each passage, waiting for a pause before cutting, timestamp decoding, and restoring opening words from the draft. The live draft stays visible under changed passages.
+
+## Three languages, 0.9.19 (GitHub runners and emulator)
+compare_models.py ran 13 offline models on 120 clips each of Monsoon en-IN, Monsoon hi-IN (spelling variants accepted) and MUCS 2021 Hindi-English. collect_outputs.py joined clips into conversations, cut them several ways and saved every model's text; rules were chosen on even conversations and checked on odd ones. Whisper Base: Hindi 162%, Hinglish 177-188%. Parakeet 110M English 7-8% on whole clips. With pause cutting at 3-15 s the Java code scored: English setting 9.1-9.2%; Hinglish setting English 11.9-15.1%, Hindi 18.0-20.2%.

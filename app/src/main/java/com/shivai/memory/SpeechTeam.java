@@ -91,7 +91,9 @@ final class SpeechTeam implements AutoCloseable {
     }
     private Decoded result(String text,String other){
         String fixed=AmountText.repair(NameMatch.repair(text,names));
-        return new Decoded(fixed,other!=null&&MixedText.factsDiffer(fixed,other)?other:null,NameMatch.supported(fixed,other,names));
+                // A repaired name is a guess: keep it unconfirmed.
+        boolean supported=NameMatch.supported(text,other,names)&&fixed.equals(AmountText.repair(text));
+        return new Decoded(fixed,other!=null&&MixedText.factsDiffer(fixed,other)?other:null,supported);
     }
     @Override public void close(){
         try{for(OfflineRecognizer r:new OfflineRecognizer[]{english,mixed,hindi})if(r!=null)r.release();}

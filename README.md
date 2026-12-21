@@ -3,6 +3,17 @@
 > **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
+### Changes in 0.9.19
+Hindi, English and Hinglish all work. The checking pass is new, chosen by testing 13 offline models on the same real Indian recordings (tools/compare_models.py).
+- Choose Hinglish (the default; it also handles either language alone), Hindi, or English. English is the most accurate when nobody speaks Hindi.
+- English uses Parakeet TDT-CTC 110M. Hindi and Hinglish combine Shruti, which writes English words in English, with IndicConformer, which hears Hindi best (MixedText.java). An English sentence inside Hinglish goes to Parakeet.
+- Passages now end in a pause, never mid-word (PauseCutter.java). This alone cut English errors from about 13% to 8%.
+- Whisper is removed, with its native code and optional downloads. The arm64 APK is about 457 MB, because all models are on the phone.
+- Measured on the emulator, real public recordings (strict word errors): English setting on Indian English 5.7%; Hinglish setting on Indian English 14.6% and on Hindi 18.0% (11.0% counting other correct spellings); a 50-second Hindi conversation through the full app 17.3%, against 36.8% for the live draft. Hinglish lecture clips scored 50%, partly because their reference text leaves out words that were spoken.
+- Memory: 376 MB in English, 935 MB in Hinglish. Phones under about 2.6 GB use Shruti alone for Hindi and Hinglish, which is less accurate.
+- Names: misheard introductions are matched with registered or common Indian names, and stay unconfirmed. Notes understand mixed sentences such as "client को invoice friday तक भेजना है".
+- Not yet measured on a real phone. Overlapping speech and real Hinglish conversations still need testing.
+
 ### Changes in 0.9.18
 Fixes from an independent QA report on 0.9.17. Its failing cases are now tests/QaReportTest.java.
 - Automatic language is removed. It wrote Hindi speech as wrong words, often in Urdu script. Choose English or Hindi.

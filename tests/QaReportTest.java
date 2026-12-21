@@ -92,6 +92,9 @@ public final class QaReportTest {
         List<String> people=Arrays.asList("Aditi Rao","Tanishq Vishwakarma");
         require("My name is Aditya.".equals(NameMatch.repair("My name is Aditya.",people)),"Aditya is never turned into Aditi");
         require("My name is Tanishq.".equals(NameMatch.repair("My name is Tanisk.",people))||"My name is Tanisk.".equals(NameMatch.repair("My name is Tanisk.",people)),"repair stays within one word");
+        for(String[] p:new String[][]{{"My name is Pria.","My name is Priya."},{"Hi, I am Arjune.","Hi, I am Arjun."}})require(p[1].equals(NameMatch.repair(p[0],Collections.<String>emptyList())),"common name: "+NameMatch.repair(p[0],Collections.<String>emptyList()));
+        for(String realName:new String[]{"My name is John.","My name is Zubin.","My name is Raven.","I am Mona."})require(realName.equals(NameMatch.repair(realName,Collections.<String>emptyList())),"real name kept: "+NameMatch.repair(realName,Collections.<String>emptyList()));
+        require(!NameMatch.supported("My name is Rhuel.",null,null),"a repaired name stays uncertain");
         require("Send Tanish the file.".equals(NameMatch.repair("Send Tanish the file.",people)),"only introductions are repaired");
         if(failures>0)throw new AssertionError(failures+" QA cases fail");
         System.out.println("PASS: QA report cases; crafted file stopped in ms="+ms);

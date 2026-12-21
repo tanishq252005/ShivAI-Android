@@ -18,4 +18,15 @@ final class KnownNames {
         return Normalizer.normalize(word==null?"":word,Normalizer.Form.NFD).replaceAll("[\\u200c\\u200d\\u093c]","").toLowerCase(Locale.ROOT);
     }
     static boolean contains(String word){return NAMES.contains(key(word));}
+    /** The one listed name that sounds like this word, written with a capital, or null. */
+    static String soundsLike(String word){
+        String w=SoundKey.key(key(word)),found=null;int best=Integer.MAX_VALUE;boolean tie=false;
+        for(String n:NAMES){
+            if(SoundKey.hindi(n)||n.charAt(0)!=Character.toLowerCase(word.charAt(0))||!SoundKey.close(key(word),n))continue;
+            // Only letters missing or added, never changed: Rhuel is Rahul, Mona is not Meena.
+            String k=SoundKey.key(n);int d=SoundKey.distance(w,k);if(d!=Math.abs(w.length()-k.length()))continue;
+            if(d<best){best=d;found=n;tie=false;}else if(d==best)tie=true;
+        }
+        return found==null||tie?null:Character.toUpperCase(found.charAt(0))+found.substring(1);
+    }
 }
