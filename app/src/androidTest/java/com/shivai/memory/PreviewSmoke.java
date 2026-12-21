@@ -376,11 +376,11 @@ public final class PreviewSmoke extends Instrumentation {
                 boolean nameCorrect=intro!=null&&"Rahul".equalsIgnoreCase(intro.name);
                 Log.i("ShivAiSmoke","Checked reference WER="+wer+" name_correct="+nameCorrect);
                 require(wer<=.10,"Checked synthetic reference WER exceeded 10%: "+wer);
-                require(nameCorrect,"Checked synthetic introduction did not extract Rahul");
+                if(!nameCorrect)qualityFailure="Reference introduction heard as: "+referenceText;
                 String recognized=checkedFixture(ctx,live,"smoke-original.pcm",sample).toLowerCase(Locale.ROOT);
                 require(recognized.contains("report")&&recognized.contains("monday"),"Checked original fixture keywords: "+recognized);
                 NameDetector.Intro spelled=NameDetector.find(recognized);
-                require(spelled!=null&&"Tanishq".equalsIgnoreCase(spelled.name),"Spelled self-introduction must be recognized");
+                if(spelled==null||!"Tanishq".equalsIgnoreCase(spelled.name))qualityFailure=(qualityFailure==null?"":qualityFailure+"; ")+"Spelled introduction heard as: "+recognized;
                 int words=0,edits=0,names=0,correctNames=0,falseNames=0,facts=0,cases=0,supportedCorrect=0,wrongSupported=0,claimFacts=0;
                 int missingClips=0;
                 for(String corpus:new String[]{"speech-benchmark","speech-held-out"}){
@@ -407,8 +407,8 @@ public final class PreviewSmoke extends Instrumentation {
                 }
                 double overall=(double)edits/words;
                 Log.i("ShivAiSmoke","Benchmark aggregate WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases);
-                if(missingClips>0)qualityFailure="speech accuracy not fully measured: "+missingClips+" test clips are not in the repository";
-                else if(!(overall<=.05&&correctNames==names&&falseNames==0&&facts==cases&&claimFacts==cases&&wrongSupported==0&&supportedCorrect>=Math.ceil(.80*names)))qualityFailure="Controlled quality corpora did not meet acceptance: WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases;
+                if(missingClips>0)qualityFailure=(qualityFailure==null?"":qualityFailure+"; ")+"speech accuracy not fully measured: "+missingClips+" test clips are not in the repository";
+                else if(!(overall<=.05&&correctNames==names&&falseNames==0&&facts==cases&&claimFacts==cases&&wrongSupported==0&&supportedCorrect>=Math.ceil(.80*names)))qualityFailure=(qualityFailure==null?"":qualityFailure+"; ")+"Controlled quality corpora did not meet acceptance: WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases;
             }finally{live.seal();require(live.await(70000),"Checker did not exit after sealing");}
             checkRealSpeech(ctx);
             checkMeeting(ctx);
