@@ -884,7 +884,7 @@ public class MainActivity extends Activity {
     void stop(){if(!busy)return;running=false;sky.scatter(false);status.setText("Finishing…");recordButton.setEnabled(false);}
     void finishCapture(String selected,String engine,List<Store.Line> lines,boolean completed,String problem,PendingRefinement next,long checkpoint){
         busy=false;running=false;
-        if(problem!=null&&completed&&lines.isEmpty())problem="A call or another app was using the microphone, so no speech was heard. Nothing was saved.";
+        if(problem!=null&&completed&&lines.isEmpty()&&problem.startsWith("A call"))problem="A call or another app was using the microphone, so no speech was heard. Nothing was saved.";
         // Decide after this method: refinement may start immediately and still needs the service.
         handler.post(this::updateAwake);
         if(destroyed){

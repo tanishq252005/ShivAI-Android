@@ -215,6 +215,17 @@ public final class PreviewSmoke extends Instrumentation {
                 require(store.confirmReviewedGroup(reviewMemory,"unknown:1",reviewed,"Test speaker"),"explicit current group confirms reviewed rows");
                 require("Test speaker".equals(store.lines(reviewMemory).get(0).name)&&"Unknown speaker".equals(store.lines(reviewMemory).get(2).name),"unreviewed group unchanged");
                 store.deleteMemory(reviewMemory);
+                // Three hours of eight-second passages: first save, a full update, then a small one.
+                List<Store.Line> meeting=new java.util.ArrayList<>();
+                for(int i=0;i<1350;i++){Store.Line p=new Store.Line(0,i*8,"Long meeting passage number "+i+" about the delivery plan","Unknown speaker",null,null);p.segment=i;meeting.add(p);}
+                long t0=android.os.SystemClock.elapsedRealtime();long longMemory=store.saveWithState("en-in","vosk",meeting,"recording");
+                long t1=android.os.SystemClock.elapsedRealtime();for(Store.Line p:meeting)p.text+=" checked";
+                require(store.applyRefinement(longMemory,"mixed",meeting),"long meeting update");
+                long t2=android.os.SystemClock.elapsedRealtime();store.applyRefinement(longMemory,"mixed",meeting.subList(1340,1350));
+                long t3=android.os.SystemClock.elapsedRealtime();List<Store.Line> longRows=store.lines(longMemory);long t4=android.os.SystemClock.elapsedRealtime();
+                require(longRows.size()==1350&&longRows.get(700).text.endsWith("700 about the delivery plan checked"),"long meeting intact");
+                Log.i("ShivAiSmoke","Three-hour storage WER=n/a save_ms="+(t1-t0)+" update_all_ms="+(t2-t1)+" update_ten_ms="+(t3-t2)+" read_ms="+(t4-t3));
+                store.deleteMemory(longMemory);
                 double[] saved1=new double[512];saved1[3]=1;long original=store.savePerson("Backup fixture",saved1);
                 Store.Line kept=new Store.Line(0,4,"Backup passage","Unknown speaker","Backup fixture","high");kept.segment=0;kept.key="person:"+original;
                 long keptMemory=store.save("en-in","vosk",Arrays.asList(kept));

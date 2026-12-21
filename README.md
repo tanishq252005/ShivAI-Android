@@ -1,7 +1,11 @@
-# ShivAi 0.9.16 — unreleased local validation candidate
+# ShivAi 0.9.17 — unreleased local validation candidate
 
-> **Not for installation or distribution yet.** v0.9.16 is an unreleased source checkpoint.
+> **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
+
+### Changes in 0.9.17
+- A recording now ends for falling behind only after 60 seconds of unprocessed audio, instead of 4.
+- Emulator checks now save, update and read a three-hour conversation.
 
 ### Changes in 0.9.16
 - English checking tells Whisper the names of registered people (up to 12). On 72 synthetic clips, names exactly right rose from 37 to 63 when the speaker's name was listed and to 49 when it was not; no wrong or invented names appeared, including in 24 clips without names. Names remain unconfirmed suggestions. See tools/benchmark_name_hints.py.

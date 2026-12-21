@@ -6,7 +6,8 @@ import java.util.concurrent.*;
 
 /** Dedicated microphone reader. A full queue ends capture visibly instead of silently dropping audio. */
 final class MicPump implements AutoCloseable {
-    final ArrayBlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(40);
+    /** 100 ms blocks: a slow phone may fall 60 seconds behind (about 2 MB) before capture ends. */
+    final ArrayBlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(600);
     final AudioRecord mic;
     final Thread worker;
     volatile boolean stopped,done;
