@@ -10,8 +10,8 @@ def load(name,make):
     try:return make()
     except Exception as e:print("unavailable",name,e)
 E={"S":shruti()}
-if kind!="hi":E["P"]=load("P",lambda:parakeet(SMALL));E["Q"]=load("Q",parakeet)
-if kind!="en":E["I"]=MODELS["indic-120m"]();E["J"]=load("J",lambda:ctc("ngiftsun/indicconformer-hi-int8-sherpa","model.int8.onnx","tokens.txt"))
+if kind!="hi":E["P"]=load("P",lambda:parakeet(SMALL))
+if kind!="en":E["I"]=MODELS["indic-120m"]()
 E={k:v for k,v in E.items() if v}
 def by_vosk(x):
     r=vosk.KaldiRecognizer(draft,16000);pcm=(np.clip(x,-1,1)*32767).astype("<i2").tobytes();b=0;out=[]
@@ -38,11 +38,12 @@ def by_pause(x,least=4,most=15):
 data=[s for s in SETS if s[0]==kind][0];batch=[]
 def flush(k):
     x=np.concatenate([np.concatenate((a,np.zeros(6400,np.float32))) for a,_ in batch]);print("DATA",json.dumps(dict(kind=kind,stream=k,ref=[r for _,r in batch],secs=len(x)/16000),ensure_ascii=False))
-    for name,cut in(("vosk",by_vosk),("pause",by_pause)):
+    for name,cut in(("p1",lambda x:by_pause(x,1,15)),("p2",lambda x:by_pause(x,2,15)),("p3",lambda x:by_pause(x,3,12)),("p6",lambda x:by_pause(x,6,20))):
         for part,t in cut(x):
             row=dict(kind=kind,stream=k,cut=name,secs=round(len(part)/16000,1),V=t)
-            for m,run in E.items():row[m]=run(part,kind)
-            if "I" in E and name=="pause":z=np.zeros(8000,np.float32);row["Ipad"]=E["I"](np.concatenate((z,part,z)),kind);row["Spad"]=E["S"](np.concatenate((z,part,z)),kind)
+            z=np.zeros(8000,np.float32);padded=np.concatenate((z,part,z))
+            for m,run in E.items():row["Ipad" if m=="I" else m]=run(padded if m=="I" else part,kind)
+            if "P" in E:row["Ppad"]=E["P"](padded,kind)
             print("DATA",json.dumps(row,ensure_ascii=False))
 k=0
 for i,row in enumerate(rows(data[1],"test",spread(data[2],20))):
