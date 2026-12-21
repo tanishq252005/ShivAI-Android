@@ -50,7 +50,7 @@ Java_com_shivai_memory_WhisperEngine_nativeCreate(JNIEnv* env, jclass, jstring p
 }
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_shivai_memory_WhisperEngine_nativeDecode(JNIEnv* env, jclass, jlong ptr,
-        jshortArray pcm, jstring language, jint threads, jint timeout_ms) {
+        jshortArray pcm, jstring language, jint threads, jint timeout_ms, jstring name_hint) {
     auto* ctx = reinterpret_cast<whisper_context*>(ptr);
     if (!ctx || !pcm) { fail(env, "Whisper engine not initialized"); return nullptr; }
     const jsize n = env->GetArrayLength(pcm);
@@ -68,6 +68,8 @@ Java_com_shivai_memory_WhisperEngine_nativeDecode(JNIEnv* env, jclass, jlong ptr
         return result;
     }
     auto params=shivai_decode_params(ctx,n,lang,static_cast<int>(threads));
+    const std::string hint=string_arg(env,name_hint);
+    if(!hint.empty())params.initial_prompt=hint.c_str();
     const auto started=std::chrono::steady_clock::now();
     __android_log_print(ANDROID_LOG_INFO,"ShivAiWhisper","decode audio_ms=%d audio_ctx=%d threads=%d",(int)(n/16),params.audio_ctx,params.n_threads);
     InferenceDeadline deadline{std::chrono::steady_clock::now()+std::chrono::milliseconds(std::max(1000,std::min(static_cast<int>(timeout_ms),120000)))};

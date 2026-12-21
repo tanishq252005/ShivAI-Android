@@ -258,6 +258,11 @@ public class MainActivity extends Activity {
         if(!lockEnabled()&&!phoneSecure()){toast("First set a PIN, pattern or fingerprint in the phone's settings.");return;}
         boolean on=!lockEnabled();getPreferences(MODE_PRIVATE).edit().putBoolean("appLock",on).apply();unlocked=true;applyPrivacyFlag();render();
     }
+    private String nameHint(){
+        List<String> names=new ArrayList<>();String owner=ownerName();if(owner!=null)names.add(owner);
+        List<Store.Person> people=store.people();Collections.sort(people,(a,b)->Long.compare(b.id,a.id));
+        for(Store.Person p:people)names.add(p.name);return NameHints.build(names);
+    }
     private long ownerId(){return getPreferences(MODE_PRIVATE).getLong("ownerProfile",0);}
     private String ownerName(){long id=ownerId();if(id!=0)for(Store.Person p:store.people())if(p.id==id&&!"shared".equals(p.source))return p.name;return null;}
     private List<MeetingMerge.Line> meetingLines(long id){
@@ -631,7 +636,7 @@ public class MainActivity extends Activity {
             voice=new LocalVoice(this,useSpk);
             recognizer.setWords(true);
             if(running){
-                segments=new SpeechSegments(new File(getCacheDir(),"shivai-speech-"+UUID.randomUUID()),mode);if(useSpk)people=store.people();if(!TranscriptPolicy.FAST.equals(mode))liveWorker=new LiveWhisper(this,selected,smallModel);
+                segments=new SpeechSegments(new File(getCacheDir(),"shivai-speech-"+UUID.randomUUID()),mode);WhisperEngine.nameHint=nameHint();if(useSpk)people=store.people();if(!TranscriptPolicy.FAST.equals(mode))liveWorker=new LiveWhisper(this,selected,smallModel);
                 mic=openMicrophone();
                 mic.startRecording();if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microphone access failed.");
                 if(Build.VERSION.SDK_INT>=29)try{monitor=new MicMonitor(mic,silent->runOnUiThread(()->{if(!destroyed&&busy&&running)status.setText(silent?"Microphone in use by another app":"Recording");}));}
@@ -795,7 +800,7 @@ public class MainActivity extends Activity {
         if(job.memoryId>0)showMemory(job.memoryId);else{render();toast("Refining locally. You can open Memories when finished.");}
         executor.execute(()->{
             List<Store.Line> result=Collections.emptyList();
-            int refined=0,fast=0,failedClips=0,deferred=0,timeouts=0,unsaved=0;final int clips=job.segments.items.size();
+            WhisperEngine.nameHint=nameHint();int refined=0,fast=0,failedClips=0,deferred=0,timeouts=0,unsaved=0;final int clips=job.segments.items.size();
             boolean alternatives=false,canKeep=false;
             SpeechRefiner whisper=null;
             try{

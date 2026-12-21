@@ -324,6 +324,18 @@ public final class PreviewSmoke extends Instrumentation {
                     }
                 }
                 double overall=(double)edits/words;
+                // Same clips with the speakers registered. Informational: the target above stays unhinted.
+                int hinted=0,hintedOf=0;
+                try{
+                    WhisperEngine.nameHint=NameHints.build(Arrays.asList("Rahul","Priya","Arjun","Rohan","Neha","Aditi","Vikram","Sameer"));
+                    for(String corpus:new String[]{"speech-benchmark","speech-held-out"})for(String row:new String(fixture(corpus+"/references.tsv"),java.nio.charset.StandardCharsets.UTF_8).split("\n")){
+                        String[] f=row.split("\t",-1);if(f.length!=3||f[1].isEmpty()||missingClips>0)continue;
+                        hintedOf++;NameDetector.Intro heard=NameDetector.find(whisperFixture(ctx,live,"hinted-"+f[0]+".pcm",fixture(corpus+"/"+f[0]+".pcm")));
+                        if(heard!=null&&f[1].equalsIgnoreCase(heard.name))hinted++;
+                    }
+                    require(whisperFixture(ctx,live,"hinted-silence.pcm",silence).trim().isEmpty(),"name hint must not become speech in silence");
+                }finally{WhisperEngine.nameHint="";}
+                Log.i("ShivAiSmoke","Hinted names="+hinted+"/"+hintedOf+" unhinted names="+correctNames+"/"+names);
                 Log.i("ShivAiSmoke","Benchmark aggregate WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases);
                 if(missingClips>0)qualityFailure="speech accuracy not fully measured: "+missingClips+" test clips are not in the repository";
                 else if(!(overall<=.05&&correctNames==names&&falseNames==0&&facts==cases&&claimFacts==cases&&wrongSupported==0&&supportedCorrect>=Math.ceil(.80*names)))qualityFailure="Controlled quality corpora did not meet acceptance: WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases;

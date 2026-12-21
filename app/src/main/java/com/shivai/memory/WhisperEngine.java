@@ -11,6 +11,8 @@ final class WhisperEngine implements AutoCloseable {
     static final long SIZE=59707625L;
     private long handle; private boolean ownsSlot;
     private static final Semaphore SLOT=new Semaphore(1,true);
+    /** Names of registered people; set when a recording or a check begins. */
+    static volatile String nameHint="";
     private static final Object MODEL_LOCK=new Object();
     static { System.loadLibrary("shivai_whisper"); }
     WhisperEngine(Context context)throws IOException{this(context,false);}
@@ -57,7 +59,15 @@ final class WhisperEngine implements AutoCloseable {
         short[] pcm=new short[bytes/2];
         for(int i=0;i<pcm.length;i++)pcm[i]=(short)((raw[2*i]&255)|((raw[2*i+1]&255)<<8));
         java.util.Arrays.fill(raw,(byte)0);
-        byte[] result=nativeDecode(handle,pcm,language,Math.max(1,Math.min(duringCapture?2:4,Runtime.getRuntime().availableProcessors())),Math.max(1000,Math.min(timeoutMs,60000)));
+        // Measured on English only; other languages decode without a hint.
+        final String hint="en".equals(language)?nameHint:"";
+        final long begun=android.os.SystemClock.elapsedRealtime();
+        Decoded first=run(pcm,language,duringCapture,timeoutMs,hint);
+        if(!NameHints.leaked(first.text,hint))return first;
+        return run(pcm,language,duringCapture,(int)Math.max(1000,timeoutMs-(android.os.SystemClock.elapsedRealtime()-begun)),"");
+    }
+    private Decoded run(short[] pcm,String language,boolean duringCapture,int timeoutMs,String hint)throws IOException{
+        byte[] result=nativeDecode(handle,pcm,language,Math.max(1,Math.min(duringCapture?2:4,Runtime.getRuntime().availableProcessors())),Math.max(1000,Math.min(timeoutMs,60000)),hint);
         if(result==null)throw new IOException("Missing Whisper result");
         String payload=new String(result,StandardCharsets.UTF_8);
         int boundary=payload.indexOf('\n');
@@ -78,7 +88,7 @@ final class WhisperEngine implements AutoCloseable {
     }
     @Override public void close(){try{if(handle!=0){nativeClose(handle);handle=0;}}finally{if(ownsSlot){ownsSlot=false;SLOT.release();}}}
     private static native long nativeCreate(String path);
-    private static native byte[] nativeDecode(long context,short[] pcm,String language,int threads,int timeoutMillis);
+    private static native byte[] nativeDecode(long context,short[] pcm,String language,int threads,int timeoutMillis,String nameHint);
     private static native void nativeClose(long context);
 }
 
