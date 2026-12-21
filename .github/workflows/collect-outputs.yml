@@ -1,0 +1,23 @@
+name: Collect speech outputs
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-candidate-0.9.19]
+    paths: [tools/collect_outputs.py, .github/workflows/collect-outputs.yml]
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [en, hi, hinglish]
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install --break-system-packages -q sherpa-onnx==2.0.4 vosk==0.3.45 numpy
+      - run: |
+          python3 tools/fetch_models.py > /dev/null
+          mkdir /tmp/v && unzip -q app/src/main/assets/models/${{ matrix.kind == 'en' && 'en-in' || 'hi-in' }}.zip -d /tmp/v
+          cd tools && python3 -u collect_outputs.py ${{ matrix.kind }} "$(dirname "$(dirname "$(find /tmp/v -name final.mdl)")")"

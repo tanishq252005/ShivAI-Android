@@ -1,9 +1,6 @@
 name: Combine speech models
 on:
   workflow_dispatch:
-  push:
-    branches: [release-candidate-0.9.19]
-    paths: [tools/combine_models.py, .github/workflows/combine-models.yml]
 permissions:
   contents: read
 jobs:
