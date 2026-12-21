@@ -1,0 +1,20 @@
+name: Compare speech models
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-candidate-0.9.19]
+    paths: [tools/compare_models.py, .github/workflows/compare-models.yml]
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [whisper-base, whisper-small, whisper-turbo, altslate-small, swift-base, apex-turbo, acran-small, indic-120m, indic-600m, koyal-120m, shruti, parakeet-v2, qwen3-0.6b]
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install --break-system-packages -q pywhispercpp==1.5.1 sherpa-onnx==2.0.4 numpy
+      - run: python3 -u tools/compare_models.py ${{ matrix.name }}
