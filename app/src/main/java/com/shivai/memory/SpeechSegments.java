@@ -6,29 +6,24 @@ import org.json.*;
 
 /** Buffers only one utterance at a time; temporary PCM is removed after processing. */
 final class SpeechSegments implements AutoCloseable {
-    static final int MAX_BYTES=18*16000*2;
-    static final class Segment {
-        final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words; boolean mixedVoice,provisionalVoice,fastNameSupported=true; volatile boolean whisperNameSupported; volatile String liveText,reviewText,liveError; volatile boolean liveDone,liveStarted; volatile double whisperMean;
+        static final class Segment {
+        int position; final File pcm; final long seconds; final String fastText; final double[] voice; final int frames; final double mean, lowest; final int words; boolean mixedVoice,provisionalVoice,fastNameSupported=true; volatile boolean nameSupported; volatile String liveText,reviewText,liveError; volatile boolean liveDone,liveStarted;
         Segment(File p,long s,String t,double[] v,int f,double m,double l,int w){pcm=p;seconds=s;fastText=t;voice=v;frames=f;mean=m;lowest=l;words=w;}
     }
     final File dir;
     static String currentText(Segment s){String t=s.liveText;return t==null?s.fastText:t;}
-    static String decodeLanguage(String language){return Models.AUTO.equals(language)?"auto":Models.HI.equals(language)?"hi":"en";}
     // Publish review wording before the replacement so the live view and
     // durable save always retain the competing evidence.
-    static void applyCandidate(Segment s,WhisperEngine.Decoded decoded,boolean hindi){
-        String candidate=hindi?decoded.text:AmountText.repair(decoded.text); s.whisperMean=decoded.mean;s.whisperNameSupported=decoded.nameSupported;
-        switch(hindi?TranscriptPolicy.decideHindi(candidate,s.fastText):TranscriptPolicy.decide(candidate,s.fastText,s.mean,s.lowest,s.words,decoded.mean)){
-            case ACCEPT:s.liveText=candidate;break;
-            case KEEP_DRAFT_REVIEW:s.reviewText=candidate;break;
-            case USE_WHISPER_REVIEW:s.reviewText=s.fastText;s.liveText=candidate;break;
-            default:break;
-        }
+    static void applyCandidate(Segment s,SpeechTeam.Decoded decoded){
+        if(!TranscriptPolicy.valid(decoded.text,s.fastText))return;
+        s.nameSupported=decoded.nameSupported;
+        s.reviewText=TranscriptPolicy.review(decoded.text,decoded.second,s.fastText,s.mean,s.lowest,s.words);
+        s.liveText=decoded.text;
     }
     // These scores only suppress learning uncertain introductions; they are
     // not displayed as calibrated identity probabilities.
     static boolean weakIntro(Segment s){
-        return s.mixedVoice||s.provisionalVoice|| (s.liveText!=null?s.whisperMean<.78||!s.whisperNameSupported:s.words==0||s.mean<.75||s.lowest<.35||!s.fastNameSupported);
+        return s.mixedVoice||s.provisionalVoice|| (s.liveText!=null?!s.nameSupported:s.words==0||s.mean<.75||s.lowest<.35||!s.fastNameSupported);
     }
     final boolean retainAudio; final String mode;
     final ByteArrayOutputStream audio=new ByteArrayOutputStream(128000);
@@ -44,7 +39,22 @@ final class SpeechSegments implements AutoCloseable {
             if(n>0&&Math.sqrt((double)power/n)>140)loudSamples+=n;
         }
     }
-    boolean full(){return retainAudio&&audio.size()>=(TranscriptPolicy.ACCURATE.equals(mode)?8*16000*2:MAX_BYTES);}
+    /** Several recogniser results that belong to one passage. */
+    static String merge(List<String> results)throws JSONException{
+        StringBuilder text=new StringBuilder();JSONArray words=new JSONArray();
+        for(String raw:results){
+            JSONObject o=new JSONObject(raw);String t=o.optString("text").trim();if(!t.isEmpty())text.append(text.length()>0?" ":"").append(t);
+            JSONArray w=o.optJSONArray("result");if(w!=null)for(int i=0;i<w.length();i++)words.put(w.get(i));
+        }
+        return new JSONObject().put("text",text.toString()).put("result",words).toString();
+    }
+    /** @param bytes how much of the buffered audio belongs to this passage; the rest starts the next one */
+    String finish(String json,long seconds,LocalVoice.Features features,int bytes)throws Exception{
+        byte[] all=audio.toByteArray();int cut=Math.min(all.length,bytes);
+        audio.reset();audio.write(all,0,cut);
+        try{return finish(json,seconds,features);}
+        finally{audio.reset();audio.write(all,cut,all.length-cut);Arrays.fill(all,(byte)0);}
+    }
     String finish(String json,long seconds,LocalVoice.Features features)throws Exception{
         JSONObject j=new JSONObject(json);String fast=j.optString("text").trim();
         JSONArray confidence=j.optJSONArray("result"); double sum=0,lowest=1;int words=0, cursor=0;List<NameEvidence.Span> spans=new ArrayList<>();
@@ -67,7 +77,7 @@ final class SpeechSegments implements AutoCloseable {
             else{file=new File(dir,"segment-"+items.size()+".pcm");try{AudioVault.write(file,audio.toByteArray());}
                 catch(IOException e){file.delete();file=null;retentionWarning=true;}}
         }
-        if(hasAudio||!fast.isEmpty()){Segment segment=new Segment(file,seconds,fast,voice,frames,mean,lowest,words);segment.mixedVoice=features.inconsistent;segment.provisionalVoice=features.provisional;segment.fastNameSupported=NameEvidence.supported(fast,spans);items.add(segment);}
+        if(hasAudio||!fast.isEmpty()){Segment segment=new Segment(file,seconds,fast,voice,frames,mean,lowest,words);segment.mixedVoice=features.inconsistent;segment.provisionalVoice=features.provisional;segment.fastNameSupported=NameEvidence.supported(fast,spans);segment.position=items.size();items.add(segment);}
         audio.reset();loudSamples=0;return fast;
     }
     long retainedBytes(){long total=0;for(Segment item:items)if(item.pcm!=null)total+=item.pcm.length();return total;}

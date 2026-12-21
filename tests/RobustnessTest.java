@@ -9,7 +9,7 @@ public final class RobustnessTest {
     private static void exercise(NoteEngine notes,String a,String b){
         NameDetector.find(a);NameDetector.contradictory(a);NameDetector.spellingFollowup(a);
         CriticalFacts.tokens(a);CriticalFacts.claimCues(a);CriticalFacts.sensitive(a);CriticalFacts.conflictingCurrency(a);
-        TranscriptPolicy.decide(a,b,.8,.5,5,.7);TranscriptPolicy.decideHindi(a,b);TranscriptPolicy.refinementPriority(a,.8,.5);
+        TranscriptPolicy.valid(a,b);TranscriptPolicy.review(a,b,a,.95,.8,5);MixedText.combine(a,b);MixedText.factsDiffer(a,b);NameMatch.repair(a,Arrays.asList("Asha",b));TranscriptPolicy.refinementPriority(a,.8,.5);
         NameEvidence.supported(a,Collections.emptyList());
         NoteEngine.select(notes.notesForLine(1,0,a));SpeechAccuracy.words(a);
         ShareText.build("d",Collections.emptyMap(),Collections.singletonList(new ShareText.Row(0,"x",false,a,b)));

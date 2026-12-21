@@ -233,7 +233,7 @@ final class Store extends SQLiteOpenHelper {
         sql+=" GROUP BY m.id ORDER BY m.date DESC";
         try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext()){Memory m=new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4));m.state=c.getString(5);out.add(m);}}return out;
     }
-    static String engineLabel(String engine){return "indic".equals(engine)?"IndicConformer":"indic_mixed".equals(engine)?"IndicConformer + Vosk":"whisper".equals(engine)?"Whisper":"mixed".equals(engine)?"Whisper + Vosk":"Vosk";}
+    static String engineLabel(String engine){return "vosk".equals(engine)?"Live draft only":engine!=null&&engine.contains("mixed")?"Partly checked":"Checked on this phone";}
     synchronized String memoryLanguage(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT language FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):Models.EN;}}
     synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){

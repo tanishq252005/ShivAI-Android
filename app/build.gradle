@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 // Phone APKs carry only the native libraries for their own CPU architecture.
 def shivaiSplitApks = providers.gradleProperty('shivaiSplitApks').orElse('false').get().toBoolean()
 // Opt-in smaller initial download. The identical pinned Hindi ZIP can be
-// imported later, so neither the English nor the multilingual model is reduced.
+// imported later, so no model is reduced.
 def shivaiCompact = providers.gradleProperty('shivaiCompact').orElse('false').get().toBoolean()
 def compactAssets = layout.buildDirectory.dir('generated/shivai-compact-assets')
 def compactTestAssets = layout.buildDirectory.dir('generated/shivai-compact-test-assets')
@@ -21,16 +21,14 @@ def releaseStore = System.getenv('SHIVAI_KEYSTORE')
 android {
     namespace 'com.shivai.memory'
     compileSdk 36
-    ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId 'com.shivai.memory'
         minSdk 24
         targetSdk 36
-        versionCode 27
+        versionCode 28
         testInstrumentationRunner 'com.shivai.memory.PreviewSmoke'
         testApplicationId 'com.shivai.memory.preview.test'
-        versionName '0.9.18'
-        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
+        versionName '0.9.19'
         if (!shivaiSplitApks) { ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' } }
     }
     if (shivaiSplitApks) {
@@ -58,7 +56,6 @@ android {
         release { if (releaseStore) { signingConfig signingConfigs.release } }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
-    externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
     if (shivaiCompact) {
         sourceSets.main.assets.srcDirs = [compactAssets.get().asFile]
         sourceSets.androidTest.assets.srcDir(compactTestAssets.get().asFile)

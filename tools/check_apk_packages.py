@@ -8,8 +8,10 @@ import struct
 import zipfile
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-REQUIRED = ("en-in.zip", "hi-in.zip", "ggml-base-q5_1.bin", "silero_vad.onnx",
-            "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
+REQUIRED = ("en-in.zip", "hi-in.zip", "silero_vad.onnx",
+            "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "indic-hi.int8.onnx", "indic-hi-tokens.txt",
+            "shruti-preprocess.onnx", "shruti-encode.onnx", "shruti-uncached-decode.onnx", "shruti-cached-decode.onnx", "shruti-tokens.txt",
+            "parakeet-encoder.int8.onnx", "parakeet-decoder.int8.onnx", "parakeet-joiner.int8.onnx", "parakeet-tokens.txt")
 
 def digest(stream):
     sha = hashlib.sha256()
@@ -44,7 +46,7 @@ def check_packages(root,compact=False):
             if actual_models!=set(required):raise ValueError(f"{apk.name}: wrong model payload: {actual_models ^ set(required)}")
             native={x.split("/")[1] for x in names if x.startswith("lib/") and x.endswith(".so")}
             if native!={abi}:raise ValueError(f"{apk.name}: unexpected native architectures {native}")
-            for lib in ("libshivai_whisper.so","libvosk.so"):
+            for lib in ("libsherpa-onnx-jni.so","libvosk.so"):
                 if f"lib/{abi}/{lib}" not in names:raise ValueError(f"{apk.name}: missing {lib}")
             # Google Play requires 16 KB memory-page support on 64-bit devices.
             if abi in ("arm64-v8a","x86_64"):

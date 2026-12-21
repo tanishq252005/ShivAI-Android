@@ -30,7 +30,7 @@ class PackagingGateTest(unittest.TestCase):
                     if compact and name=="hi-in.zip":continue
                     z.writestr("assets/models/"+name,b"changed" if name==tamper else name.encode())
                 if extra:z.writestr("assets/models/"+extra,b"unexpected")
-                for lib in ("libshivai_whisper.so","libvosk.so"):z.writestr(f"lib/{abi}/{lib}",elf(align))
+                for lib in ("libsherpa-onnx-jni.so","libvosk.so"):z.writestr(f"lib/{abi}/{lib}",elf(align))
                 if wrong_abi:z.writestr("lib/mips/other.so",b"placeholder")
     def test_full(self):
         self.make();report,_=check_packages(self.root);self.assertEqual(report["variant"],"full")

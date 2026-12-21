@@ -16,7 +16,8 @@ on:
         type: boolean
         default: false
   push:
-    branches: [release-prep-0.9.1, core-reliability-0.9.2, release-candidate-0.9.15, release-candidate-0.9.16, release-candidate-0.9.17, release-candidate-0.9.18]
+    paths-ignore: ["**.md", "tools/collect_outputs.py", "tools/compare_models.py", ".github/workflows/co*.yml"]
+    branches: [release-prep-0.9.1, core-reliability-0.9.2, release-candidate-0.9.15, release-candidate-0.9.16, release-candidate-0.9.17, release-candidate-0.9.18, release-candidate-0.9.19]
 
 jobs:
   build:
@@ -33,11 +34,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK and native build tools
+      - name: Setup Android SDK
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          for package in "platforms;android-36" "build-tools;36.0.0" "platform-tools" "cmake;3.22.1" "ndk;28.2.13676358"; do
+          for package in "platforms;android-36" "build-tools;36.0.0" "platform-tools"; do
             for attempt in 1 2 3; do
               if "$SDKMANAGER" "$package"; then break; fi
               if [ "$attempt" = 3 ]; then exit 1; fi
@@ -50,10 +51,12 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Download and verify AI models and Whisper source
+      - name: Download and verify AI models
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install --break-system-packages -q numpy
           python3 tools/fetch_models.py
           python3 tools/fetch_voice_models.py
+          python3 tools/fetch_qa_speech.py
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -66,7 +69,7 @@ jobs:
       - name: Test identity, notes and transcript refinement logic
         run: |
           mkdir -p /tmp/shivai-test
-          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,NameHints,KnownNames,AmountText,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest,TranscriptPolicyTest,LiveDraftTest,ReliabilityRegressionTest,ProfileTransferTest,EnrollmentQualityTest,SpeechAccuracyTest,CriticalFactsTest,LiveWorkQueueTest,VoiceConsistencyTest,VerifiedModelPackTest,NameEvidenceTest,SpeakerReviewTest,EverydaySpeechTest,ShareTextTest,RobustnessTest,MeetingMergeTest,LongRecordingTest,NameHintsTest,QaReportTest}.java
+          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,KnownNames,AmountText,SoundKey,MixedText,NameMatch,PauseCutter,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest,TranscriptPolicyTest,LiveDraftTest,ReliabilityRegressionTest,ProfileTransferTest,EnrollmentQualityTest,SpeechAccuracyTest,CriticalFactsTest,LiveWorkQueueTest,VoiceConsistencyTest,VerifiedModelPackTest,NameEvidenceTest,SpeakerReviewTest,EverydaySpeechTest,ShareTextTest,RobustnessTest,MeetingMergeTest,LongRecordingTest,QaReportTest,HinglishTest}.java
           java -cp /tmp/shivai-test com.shivai.memory.SpeakerMathTest
           java -cp /tmp/shivai-test com.shivai.memory.NoteEngineTest app/src/main/assets/notes-model.tsv
           java -cp /tmp/shivai-test com.shivai.memory.ConversationIdentityTest
@@ -86,7 +89,7 @@ jobs:
           java -cp /tmp/shivai-test com.shivai.memory.ShareTextTest
           java -cp /tmp/shivai-test com.shivai.memory.MeetingMergeTest
           java -cp /tmp/shivai-test com.shivai.memory.LongRecordingTest
-          java -cp /tmp/shivai-test com.shivai.memory.NameHintsTest
+          java -cp /tmp/shivai-test com.shivai.memory.HinglishTest app/src/main/assets/notes-model.tsv
           java -cp /tmp/shivai-test com.shivai.memory.QaReportTest app/src/main/assets/notes-model.tsv
           java -cp /tmp/shivai-test com.shivai.memory.RobustnessTest app/src/main/assets/notes-model.tsv
           python3 tools/test_ui_gate.py
@@ -101,7 +104,7 @@ jobs:
       - name: Upload ARM64 phone candidate (not yet device-validated)
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.18${{ inputs.compact_apk && '-compact' || '' }}-arm64-v8a-candidate-apk
+          name: ShivAi-Android-v0.9.19${{ inputs.compact_apk && '-compact' || '' }}-arm64-v8a-candidate-apk
           path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           retention-days: 7
           if-no-files-found: error
@@ -109,7 +112,7 @@ jobs:
       - name: Upload x86_64 emulator candidate
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.18${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
+          name: ShivAi-Android-v0.9.19${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
           path: app/build/outputs/apk/debug/app-x86_64-debug.apk
           retention-days: 1
           if-no-files-found: error
@@ -118,7 +121,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_apks
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.18${{ inputs.compact_apk && '-compact' || '' }}-legacy-abi-apks
+          name: ShivAi-Android-v0.9.19${{ inputs.compact_apk && '-compact' || '' }}-legacy-abi-apks
           path: |
             app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
             app/build/outputs/apk/debug/app-x86-debug.apk
@@ -140,7 +143,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_release_bundle
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.18-unsigned-release-aab
+          name: ShivAi-Android-v0.9.19-unsigned-release-aab
           path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 3
           if-no-files-found: error
@@ -164,7 +167,7 @@ jobs:
       - name: Download exact preview APK
         uses: actions/download-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.18${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
+          name: ShivAi-Android-v0.9.19${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
           path: app/build/outputs/apk/debug
 
       - name: Download exact instrumented test APK
@@ -191,7 +194,7 @@ jobs:
         with:
           api-level: 36
           arch: x86_64
-          ram-size: 2560M
+          ram-size: 4096M
           emulator-boot-timeout: 300
           disable-animations: true
           script: SHIVAI_QA_APK=app/build/outputs/apk/debug/app-x86_64-debug.apk bash tools/check-preview.sh

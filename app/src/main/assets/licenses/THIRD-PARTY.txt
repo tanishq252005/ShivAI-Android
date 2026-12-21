@@ -4,12 +4,12 @@ Vosk small Indian English 0.4, Hindi 0.22 model archives, Apache License 2.0, ht
 Java Native Access 5.18.1, licensed under LGPL 2.1 or Apache License 2.0, https://github.com/java-native-access/jna
 Original model archives (including any included notices) are kept intact.
 
-whisper.cpp v1.7.6 (MIT), https://github.com/ggml-org/whisper.cpp, included via pinned build source.
-Whisper Base multilingual model quantized GGML from https://huggingface.co/ggerganov/whisper.cpp (MIT); upstream Whisper https://github.com/openai/whisper.
-
 Sherpa-ONNX v2.0.4 Android library (Apache 2.0), https://github.com/k2-fsa/sherpa-onnx
 Silero VAD (MIT), https://github.com/snakers4/silero-vad
 CAM++ / 3D-Speaker pretrained English VoxCeleb model for private evaluation: https://github.com/modelscope/3D-Speaker
 Check the exact model weights' license, dependency notices, and redistribution rights before release.
 
-Optional experimental Hindi CTC: AI4Bharat IndicConformer (MIT); pinned conversion https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8/tree/a8ffc1367991f55519533c4f83f5bc383a7a35a4. See IndicConformer-MIT.txt. Model weights not bundled.
+Speech checking models, converted to 8-bit ONNX for phones; the weights are otherwise unchanged:
+English: Parakeet TDT-CTC 110M by NVIDIA NeMo and Suno.ai, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://huggingface.co/nvidia/parakeet-tdt_ctc-110m, converted by sherpa-onnx.
+Hindi: IndicConformer by AI4Bharat, MIT, conversion https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8. See IndicConformer-MIT.txt.
+Hinglish: Shruti by Udgam Labs, Apache 2.0, https://huggingface.co/udgamlabs/Shruti-ONNX, a modified version of Cactus Whistle (Apache 2.0). Trained with MUCS 2021, IndicVoices and other corpora credited on its page.

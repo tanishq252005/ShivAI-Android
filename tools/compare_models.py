@@ -92,7 +92,7 @@ def roman(w):
 NASAL=set("hain main mein hoon hun nahin kahan yahan wahan jahan haan maan unhen inhen hamen tumhen karen kahen karun jaun dono saalon logon baaton kyon chalen jaen".split())
 def key(w):
     s=roman(w) if re.search("[\u0900-\u097f]",w) else re.sub("n$","",w) if w in NASAL else w
-    for a,b in(("n(?=[pb])","m"),("dg","j"),("tion","shan"),("ph","f"),("ck","k"),("sch","sk"),("c+h+c?h*","ch"),("ce","se"),("ci","si"),("c(?!h)","k"),("q","k"),("x","ks"),("w","v"),("z","j"),("ee|ea|ie|ey","i"),("oo|ou","u"),("ai|ay|ei","e"),("au|aw","o"),("y$","i"),("e$",""),(r"(.)\1+",r"\1"),("aa+","a")):s=re.sub(a,b,s)
+    for a,b in(("aw(?![aeiou])","o"),("n(?=[pb])","m"),("dg","j"),("tion","shan"),("ph","f"),("ck","k"),("sch","sk"),("c+h+c?h*","ch"),("ce","se"),("ci","si"),("c(?!h)","k"),("q","k"),("x","ks"),("w","v"),("z","j"),("ee|ea|ie|ey","i"),("oo|ou","u"),("ai|ay|ei","e"),("au|aw","o"),("y$","i"),("e$",""),(r"(.)\1+",r"\1"),("aa+","a")):s=re.sub(a,b,s)
     return s
 def dist(a,b,eq):
     d=list(range(len(b)+1))

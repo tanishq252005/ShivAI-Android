@@ -23,6 +23,11 @@ final class CriticalFacts {
     }
     /** Hindi words that also have another everyday meaning: numbers only before a scale. */
     private static final Set<String> NEEDS_SCALE=new HashSet<>(Arrays.asList("do","ek","teen","char","saat","das","bees","tees","nau","assi",plain("एक"),plain("दो")));
+    /** The value of a single number word or numeral, or null. */
+    static Integer number(String word){
+        if(word.matches("[0-9]{1,9}"))return Integer.valueOf(word);
+        return NEEDS_SCALE.contains(word)?null:VALUES.get(plain(word));
+    }
     private static final Map<String,String> HALVES=new HashMap<>();
     static{for(String t:new String[]{"dhai","dhaai","adhai","ढाई"})HALVES.put(plain(t),"2.5");for(String t:new String[]{"dedh","ded","डेढ़"})HALVES.put(plain(t),"1.5");}
     /** One spelling for letters typed with or without a nukta dot. */

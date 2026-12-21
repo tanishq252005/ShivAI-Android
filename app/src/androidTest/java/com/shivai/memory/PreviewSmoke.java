@@ -40,21 +40,92 @@ public final class PreviewSmoke extends Instrumentation {
         return output.append(new JSONObject(recognizer.getFinalResult()).optString("text")).toString().trim();
     }
     private boolean fixtureNameSupported;
-    private String whisperFixture(Context ctx,LiveWhisper live,String name,byte[] audio)throws Exception{
+    private String checkedFixture(Context ctx,LiveChecker live,String name,byte[] audio)throws Exception{
         File pcm=new File(ctx.getCacheDir(),name);
         try{
             AudioVault.write(pcm,audio);
             SpeechSegments.Segment clip=new SpeechSegments.Segment(pcm,0,"",null,0,0,0,0);
             long start=android.os.SystemClock.elapsedRealtime();
-            require(live.offer(clip),"Whisper worker did not accept fixture");
+            require(live.offer(clip),"Checker did not accept fixture");
             while(!clip.liveDone&&android.os.SystemClock.elapsedRealtime()-start<120000)android.os.SystemClock.sleep(100);
-            require(clip.liveDone,"Live Whisper did not complete before QA deadline");
-            require(clip.liveError==null,"Live Whisper error: "+clip.liveError);
+            require(clip.liveDone,"Checking did not complete before QA deadline");
+            require(clip.liveError==null,"Checking error: "+clip.liveError);
             String result=clip.liveText==null?"":clip.liveText;
-            fixtureNameSupported=clip.whisperNameSupported&&clip.whisperMean>=.78;
-            Log.i("ShivAiSmoke","Whisper "+name+" synthetic text="+result+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-start));
+            fixtureNameSupported=clip.nameSupported;
+            Log.i("ShivAiSmoke","Checked "+name+" synthetic text="+result+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-start));
             return result;
         }finally{pcm.delete();}
+    }
+    private static int[] errors(String reference,String heard){
+        String[] ref=reference.split(" ");List<String> h=SoundKey.words(heard);int[] out=new int[3];out[2]=ref.length;
+        for(int mode=0;mode<2;mode++){
+            int[] d=new int[h.size()+1];for(int j=0;j<d.length;j++)d[j]=j;
+            for(int i=1;i<=ref.length;i++){
+                int p=d[0];d[0]=i;
+                for(int j=1;j<=h.size();j++){
+                    boolean same=false;for(String option:ref[i-1].split("/"))if(option.equals(h.get(j-1))||mode==1&&SoundKey.close(option,h.get(j-1)))same=true;
+                    int old=d[j];d[j]=Math.min(Math.min(d[j]+1,d[j-1]+1),p+(same?0:1));p=old;
+                }
+            }
+            out[mode]=d[h.size()];
+        }
+        return out;
+    }
+    private static long memoryMb(){android.os.Debug.MemoryInfo m=new android.os.Debug.MemoryInfo();android.os.Debug.getMemoryInfo(m);return m.getTotalPss()/1024;}
+    /** Real Indian speakers, all through the Hinglish setting, plus English through its own.
+     * The bounds catch a broken model; they are not the release targets. */
+    private void checkRealSpeech(Context ctx)throws Exception{
+        String[] rows=new String(fixture("real-speech/references.tsv"),java.nio.charset.StandardCharsets.UTF_8).split("\n");
+        for(String setting:new String[]{Models.MIX,Models.EN}){
+            LiveChecker live=new LiveChecker(ctx,setting,java.util.Collections.<String>emptyList());
+            try{
+                java.util.Map<String,int[]> totals=new java.util.TreeMap<>();long audio=0,spent=0;
+                for(String row:rows){
+                    String[] f=row.split("\t",-1);if(f.length!=3||Models.EN.equals(setting)&&!"en".equals(f[0]))continue;
+                    byte[] clip=fixture("real-speech/"+f[1]+".pcm");long t=android.os.SystemClock.elapsedRealtime();
+                    int[] e=errors(f[2],checkedFixture(ctx,live,"real-"+f[1]+".pcm",clip));
+                    if(!totals.isEmpty()){spent+=android.os.SystemClock.elapsedRealtime()-t;audio+=clip.length/32;}
+                    int[] sum=totals.get(f[0]);if(sum==null)totals.put(f[0],sum=new int[3]);for(int k=0;k<3;k++)sum[k]+=e[k];
+                }
+                for(java.util.Map.Entry<String,int[]> e:totals.entrySet()){
+                    int[] v=e.getValue();double strict=100.0*v[0]/v[2],sound=100.0*v[1]/v[2];
+                    Log.i("ShivAiSmoke","REAL SPEECH setting="+setting+" speech="+e.getKey()+String.format(Locale.US," WER=%.1f%% by_sound=%.1f%% words=%d",strict,sound,v[2]));
+                    require(sound<("hinglish".equals(e.getKey())?60:45),"real "+e.getKey()+" speech is recognised");
+                }
+                Log.i("ShivAiSmoke","REAL SPEECH setting="+setting+" WER=n/a time="+String.format(Locale.US,"%.2f",(double)spent/audio)+"x of audio, memory_mb="+memoryMb());
+            }finally{live.seal();require(live.await(70000),"Checker did not exit after sealing");}
+        }
+    }
+    /** A mixed conversation through the app's own cutting, live draft and checking. */
+    private void checkMeeting(Context ctx)throws Exception{
+        String[] rows=new String(fixture("real-speech/references.tsv"),java.nio.charset.StandardCharsets.UTF_8).split("\n");
+        ByteArrayOutputStream talk=new ByteArrayOutputStream();StringBuilder reference=new StringBuilder();int used=0;
+        for(String row:rows){String[] f=row.split("\t",-1);if(f.length!=3||!"hi".equals(f[0])||used==5)continue;used++;talk.write(fixture("real-speech/"+f[1]+".pcm"));talk.write(new byte[16000]);reference.append(reference.length()>0?" ":"").append(f[2]);}
+        byte[] pcm=talk.toByteArray();File dir=new File(ctx.getCacheDir(),"qa-meeting");Models.remove(dir);
+        Model model=new Model(Models.unpack(ctx,Models.HI).getAbsolutePath());Recognizer recognizer=new Recognizer(model,16000f);
+        LiveChecker live=new LiveChecker(ctx,Models.MIX,java.util.Collections.<String>emptyList());
+        try(SpeechSegments segments=new SpeechSegments(dir,TranscriptPolicy.ACCURATE);LocalVoice voice=new LocalVoice(ctx,true)){
+            recognizer.setWords(true);PauseCutter cutter=new PauseCutter();List<String> drafts=new java.util.ArrayList<>();long held=0;
+            for(int at=0;at<pcm.length;at+=3200){
+                byte[] b=Arrays.copyOfRange(pcm,at,Math.min(pcm.length,at+3200));segments.append(b,b.length);voice.append(b,b.length);held+=b.length;
+                if(recognizer.acceptWaveForm(b,b.length))drafts.add(recognizer.getResult());
+                int cut=cutter.add(b,b.length);if(cut<0&&at+3200<pcm.length)continue;
+                if(cut<0)cut=Integer.MAX_VALUE;cut=(int)Math.min(cut,held);
+                drafts.add(recognizer.getFinalResult());recognizer.reset();int before=segments.items.size();
+                segments.finish(SpeechSegments.merge(drafts),(at-held)/32000,voice.finish(),cut);drafts.clear();cutter.cut(cut);held-=cut;
+                if(segments.items.size()>before)require(live.offer(segments.items.get(before)),"passage queued for checking");
+            }
+            long end=android.os.SystemClock.elapsedRealtime()+180000;StringBuilder checked=new StringBuilder(),draft=new StringBuilder();int done=0;
+            for(SpeechSegments.Segment s:segments.items){
+                while(!s.liveDone&&android.os.SystemClock.elapsedRealtime()<end)android.os.SystemClock.sleep(50);
+                require(s.liveDone&&s.liveError==null,"passage checked: "+s.liveError);if(s.liveText!=null)done++;
+                checked.append(SpeechSegments.currentText(s)).append(' ');draft.append(s.fastText).append(' ');
+            }
+            require(segments.items.size()>=4&&done>=segments.items.size()-2,"meeting passages "+done+"/"+segments.items.size());
+            int[] a=errors(reference.toString(),checked.toString()),b=errors(reference.toString(),draft.toString());
+            Log.i("ShivAiSmoke",String.format(Locale.US,"MEETING passages=%d checked=%d draft_WER=%.1f%% checked_WER=%.1f%% by_sound=%.1f%%",segments.items.size(),done,100.0*b[0]/b[2],100.0*a[0]/a[2],100.0*a[1]/a[2]));
+            require(a[1]<b[1],"checking improves the live draft");
+        }finally{live.seal();live.await(70000);recognizer.close();model.close();}
     }
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -132,7 +203,7 @@ public final class PreviewSmoke extends Instrumentation {
             db.execSQL("INSERT INTO people VALUES (7,'Migration fixture','[]')");
             db.execSQL("INSERT INTO memories VALUES (9,1,'en-in','vosk')");
             db.execSQL("INSERT INTO lines VALUES (10,9,0,'Original text','Confirmed speaker',NULL,NULL)");
-            store.onUpgrade(db,5,7);
+            store.onUpgrade(db,5,8);
             try(Cursor c=db.rawQuery("SELECT id,name,source FROM people",null)){
                 require(c.moveToFirst()&&c.getLong(0)==7&&"local".equals(c.getString(2)),"old profile preserved");
             }
@@ -296,18 +367,18 @@ public final class PreviewSmoke extends Instrumentation {
                 Log.i("ShivAiSmoke","CAM++ same synthetic fixture similarity="+SpeakerMath.cosine(speech.vector,repeated.vector));
             }
             String qualityFailure=null;
-            LiveWhisper live=new LiveWhisper(ctx,Models.EN);
+            LiveChecker live=new LiveChecker(ctx,Models.EN,java.util.Collections.<String>emptyList());
             try{
-                require(whisperFixture(ctx,live,"smoke-silence.pcm",silence).trim().isEmpty(),"Whisper must not invent words for silence");
-                String referenceText=whisperFixture(ctx,live,"smoke-reference.pcm",reference);
+                require(checkedFixture(ctx,live,"smoke-silence.pcm",silence).trim().isEmpty(),"The checker must not invent words for silence");
+                String referenceText=checkedFixture(ctx,live,"smoke-reference.pcm",reference);
                 double wer=SpeechAccuracy.wordErrorRate(REFERENCE,referenceText);
                 NameDetector.Intro intro=NameDetector.find(referenceText);
                 boolean nameCorrect=intro!=null&&"Rahul".equalsIgnoreCase(intro.name);
-                Log.i("ShivAiSmoke","Whisper reference WER="+wer+" name_correct="+nameCorrect);
-                require(wer<=.10,"Whisper synthetic reference WER exceeded 10%: "+wer);
-                require(nameCorrect,"Whisper synthetic introduction did not extract Rahul");
-                String recognized=whisperFixture(ctx,live,"smoke-original.pcm",sample).toLowerCase(Locale.ROOT);
-                require(recognized.contains("report")&&recognized.contains("monday"),"Whisper original fixture keywords: "+recognized);
+                Log.i("ShivAiSmoke","Checked reference WER="+wer+" name_correct="+nameCorrect);
+                require(wer<=.10,"Checked synthetic reference WER exceeded 10%: "+wer);
+                require(nameCorrect,"Checked synthetic introduction did not extract Rahul");
+                String recognized=checkedFixture(ctx,live,"smoke-original.pcm",sample).toLowerCase(Locale.ROOT);
+                require(recognized.contains("report")&&recognized.contains("monday"),"Checked original fixture keywords: "+recognized);
                 NameDetector.Intro spelled=NameDetector.find(recognized);
                 require(spelled!=null&&"Tanishq".equalsIgnoreCase(spelled.name),"Spelled self-introduction must be recognized");
                 int words=0,edits=0,names=0,correctNames=0,falseNames=0,facts=0,cases=0,supportedCorrect=0,wrongSupported=0,claimFacts=0;
@@ -320,7 +391,7 @@ public final class PreviewSmoke extends Instrumentation {
                         byte[] clip;
                         try{clip=fixture(corpus+"/"+fields[0]+".pcm");}
                         catch(java.io.IOException absent){missingClips++;continue;}
-                        String output=whisperFixture(ctx,live,"benchmark-"+fields[0]+".pcm",clip);
+                        String output=checkedFixture(ctx,live,"benchmark-"+fields[0]+".pcm",clip);
                         int count=SpeechAccuracy.words(SpeechAccuracy.numbersAsWords(fields[2])).size();
                         Log.i("ShivAiSmoke","Benchmark strict WER="+SpeechAccuracy.wordErrorRate(fields[2],output));double w=SpeechAccuracy.numberAwareErrorRate(fields[2],output);words+=count;edits+=(int)Math.round(w*count);
                         NameDetector.Intro found=NameDetector.find(output);
@@ -335,22 +406,12 @@ public final class PreviewSmoke extends Instrumentation {
                     }
                 }
                 double overall=(double)edits/words;
-                // Same clips with the speakers registered. Informational: the target above stays unhinted.
-                int hinted=0,hintedOf=0;
-                try{
-                    WhisperEngine.nameHint=NameHints.build(Arrays.asList("Rahul","Priya","Arjun","Rohan","Neha","Aditi","Vikram","Sameer"));
-                    for(String corpus:new String[]{"speech-benchmark","speech-held-out"})for(String row:new String(fixture(corpus+"/references.tsv"),java.nio.charset.StandardCharsets.UTF_8).split("\n")){
-                        String[] f=row.split("\t",-1);if(f.length!=3||f[1].isEmpty()||missingClips>0)continue;
-                        hintedOf++;NameDetector.Intro heard=NameDetector.find(whisperFixture(ctx,live,"hinted-"+f[0]+".pcm",fixture(corpus+"/"+f[0]+".pcm")));
-                        if(heard!=null&&f[1].equalsIgnoreCase(heard.name))hinted++;
-                    }
-                    require(whisperFixture(ctx,live,"hinted-silence.pcm",silence).trim().isEmpty(),"name hint must not become speech in silence");
-                }finally{WhisperEngine.nameHint="";}
-                Log.i("ShivAiSmoke","Hinted names="+hinted+"/"+hintedOf+" unhinted names="+correctNames+"/"+names);
                 Log.i("ShivAiSmoke","Benchmark aggregate WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases);
                 if(missingClips>0)qualityFailure="speech accuracy not fully measured: "+missingClips+" test clips are not in the repository";
                 else if(!(overall<=.05&&correctNames==names&&falseNames==0&&facts==cases&&claimFacts==cases&&wrongSupported==0&&supportedCorrect>=Math.ceil(.80*names)))qualityFailure="Controlled quality corpora did not meet acceptance: WER="+overall+" names="+correctNames+"/"+names+" false_names="+falseNames+" facts="+facts+"/"+cases;
-            }finally{live.seal();require(live.await(70000),"Whisper worker did not exit after sealing");}
+            }finally{live.seal();require(live.await(70000),"Checker did not exit after sealing");}
+            checkRealSpeech(ctx);
+            checkMeeting(ctx);
             // Report working functions separately from recognition accuracy. The
             // accuracy targets are unchanged and still fail the overall check.
             String functional="\nSHIVAI_FUNCTIONAL_PASS\n";
@@ -358,7 +419,7 @@ public final class PreviewSmoke extends Instrumentation {
                 result.putString("stream",functional+"SHIVAI_QUALITY_FAIL: "+qualityFailure+"\n");
                 finish(Activity.RESULT_CANCELED,result);return;
             }
-            result.putString("stream", functional+"\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixtures and reference WER/name, Silero, CAM++, live Whisper JNI\n");
+            result.putString("stream", functional+"\nSHIVAI_SMOKE_PASS: navigation, migration, database and recovery, same-name profiles, encrypted profile import, edit preservation, both Vosk models, English speech fixtures and reference WER/name, Silero, CAM++, live checking in English and Hinglish\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e("ShivAiSmoke", "Smoke test failed", failure);

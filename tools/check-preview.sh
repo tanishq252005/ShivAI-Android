@@ -57,8 +57,8 @@ adb shell am force-stop "$pkg"
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm grant "$pkg" android.permission.RECORD_AUDIO
 adb shell am instrument -w "$pkg.test/com.shivai.memory.PreviewSmoke" | tee "$qa/android-smoke.log"
-adb logcat -d -s ShivAiSmoke:I ShivAiWhisper:I ShivAi:W > "$qa/speech-results.log"
-echo "== App results"; grep -E "BACKGROUND_RECORDING|WER=|names=|similarity|ShivAi  *:" "$qa/speech-results.log" | tail -60 || true
+adb logcat -d -s ShivAiSmoke:I ShivAi:W > "$qa/speech-results.log"
+echo "== App results"; grep -E "BACKGROUND_RECORDING|REAL SPEECH|MEETING|WER=|names=|similarity|ShivAi  *:" "$qa/speech-results.log" | tail -90 || true
 if grep -Fq 'SHIVAI_QUALITY_FAIL' "$qa/android-smoke.log"; then
   echo "::error::The app works on the emulator, but speech accuracy is still below the release targets. See android-smoke.log"
   exit 1

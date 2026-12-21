@@ -56,7 +56,7 @@ public final class QaReportTest {
         for(String t:new String[]{"please do it","das ist gut","we saw a char broiled steak"}){boolean number=false;for(String x:CriticalFacts.tokens(t))number|=x.startsWith("#");require(!number,"English word is not a number: "+t);}
 
         // Language (C1).
-        require(TranscriptPolicy.decide("میٹنگ کل ہے","",0,0,0,.9)==TranscriptPolicy.Decision.REJECT,"Urdu script is never saved");
+        require(!TranscriptPolicy.valid("میٹنگ کل ہے",""),"Urdu script is never saved");
 
         // The same person saved twice (H1).
         double[] a=voice(3,.05,9),b=voice(3,.06,10),now=voice(3,.05,11);
@@ -88,10 +88,11 @@ public final class QaReportTest {
         long t=System.nanoTime();try{MeetingMerge.merge(heavy,heavy);}catch(IllegalStateException limited){}
         long ms=(System.nanoTime()-t)/1000000;require(ms<35000,"crafted file took "+ms+" ms");
 
-        // A name hint must not replace a similar real name (M3).
-        String hint=NameHints.build(Collections.singletonList("Aditi Rao"));
-        require(NameHints.needsCheck("My name is Aditi.",hint)&&NameHints.overrode("My name is Aditi.","My name is Aditya."),"Aditya heard as Aditi is uncertain");
-        require(!NameHints.overrode("My name is Aditi.","My name is a DT.")&&!NameHints.needsCheck("Send the contract today.",hint),"a correct hint keeps working");
+        // A registered name may only replace something that is not a name (M3).
+        List<String> people=Arrays.asList("Aditi Rao","Tanishq Vishwakarma");
+        require("My name is Aditya.".equals(NameMatch.repair("My name is Aditya.",people)),"Aditya is never turned into Aditi");
+        require("My name is Tanishq.".equals(NameMatch.repair("My name is Tanisk.",people))||"My name is Tanisk.".equals(NameMatch.repair("My name is Tanisk.",people)),"repair stays within one word");
+        require("Send Tanish the file.".equals(NameMatch.repair("Send Tanish the file.",people)),"only introductions are repaired");
         if(failures>0)throw new AssertionError(failures+" QA cases fail");
         System.out.println("PASS: QA report cases; crafted file stopped in ms="+ms);
     }
