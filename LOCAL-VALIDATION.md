@@ -111,3 +111,7 @@ java -cp build/quality-tests com.shivai.memory.SpeakerEmbeddingReport validation
 ```
 
 Model binaries and third-party native source are not included. Use the existing fetch scripts and CMake wrapper in tools/host-benchmark for fresh Base inference. Actual Android build and local install follow README. No Git push until stringent gates and consented real-device testing pass.
+
+## Long real speech, 0.9.18 (host computer, not a phone)
+tools/voice_samples.py joins public MonsoonASR recordings into meetings and cuts them the way the app does. Strict WER of the checked text: English 18.1-18.5% and 20.4-20.8%; Hindi (optional IndicConformer) 28.0% and 43.2-46.5%.
+Whisper sometimes skips the first words of a passage. Tried and rejected because no gain held on both halves: silence around each passage, waiting for a pause before cutting, timestamp decoding, and restoring opening words from the draft. The live draft stays visible under changed passages.
