@@ -3,6 +3,23 @@
 > **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
+### Changes in 0.9.18
+Fixes from an independent QA report on 0.9.17. Its failing cases are now tests/QaReportTest.java.
+- Automatic language is removed. It wrote Hindi speech as wrong words, often in Urdu script. Choose English or Hindi.
+- Registering a voice that is already saved now asks first. Two copies of one person no longer cancel each other out.
+- A conversation file from another phone can only suggest names. Its words are marked as not heard by this phone, it cannot speak for this phone's owner, and oversized work is stopped.
+- Corrections such as "I meant Tuesday", "scratch that" and "matlab mangalvaar" flag the earlier statement, as do two different values for the same subject. Words after an introduction are no longer lost.
+- Reported speech and ordinary words ("He said my name is Rahul", "main vegetarian hoon") are no longer taken as the speaker's name. Titles such as Dr. are skipped.
+- Checking holds the processor awake and shows a notification, so a locked phone should not stall it. Not yet confirmed on a phone.
+- If storage fills up, recording continues and saving is retried; at the end the words are kept until saved or discarded.
+- Passages show "Live draft only" when no second model checked them.
+- Hindi and Hinglish number words are compared; broken lakh amounts are repaired or flagged.
+- A name hint that replaces another real name (Aditya, Aditi) stays uncertain.
+- Deleted text is also cleared from the database log; the app lock covers open dialogs; names with Hindi joiners can be shared.
+- Android 7 is now the minimum. The optional backend uses ws 8.23.4 and refuses phone numbers in Indic digits. Its checks cannot recognise a named person's private details, so never send them.
+- Word error rates here ignore number style (8,000 = eight thousand) unless marked strict. On the emulator's clips 0.9.17 scored 4.07%, or 8.72% strict.
+- Still open: accuracy on real Indian voices, short or distant speech, overlapping speakers, and app-level database encryption.
+
 ### Changes in 0.9.17
 - A recording now ends for falling behind only after 60 seconds of unprocessed audio, instead of 4.
 - Emulator checks now save, update and read a three-hour conversation.

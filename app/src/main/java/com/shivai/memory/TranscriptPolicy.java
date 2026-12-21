@@ -35,6 +35,8 @@ final class TranscriptPolicy {
         if(text==null)return false;
         if(original==null)original="";
         String t=text.trim().toLowerCase(Locale.ROOT);
+        // No supported language uses Arabic script; Whisper falls into it on Hindi speech.
+        if(t.matches("(?s).*\\p{IsArabic}.*"))return false;
         if(t.indexOf('\uFFFD')>=0||t.isEmpty()||!t.matches("(?s).*\\p{L}.*")||t.matches("(?s)^[\\[(].*[\\])]$"))return false;
         if(t.matches("(?s).*(?:thanks? for watching|please subscribe|subtitles by|amara\\.org).*")
                 && !original.toLowerCase(Locale.ROOT).contains(t.replaceAll("[.!?]+$","")))return false;

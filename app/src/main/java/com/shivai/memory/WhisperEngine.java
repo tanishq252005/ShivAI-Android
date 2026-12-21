@@ -63,7 +63,15 @@ final class WhisperEngine implements AutoCloseable {
         final String hint="en".equals(language)?nameHint:"";
         final long begun=android.os.SystemClock.elapsedRealtime();
         Decoded first=run(pcm,language,duringCapture,timeoutMs,hint);
-        if(!NameHints.leaked(first.text,hint))return first;
+        if(!NameHints.leaked(first.text,hint)){
+            int left=(int)(timeoutMs-(android.os.SystemClock.elapsedRealtime()-begun));
+            if(!NameHints.needsCheck(first.text,hint)||left<3000)return first;
+            // A hint may pull a similar name towards a registered one. If the
+            // clip says another real name without it, keep the name uncertain.
+            try{if(NameHints.overrode(first.text,run(pcm,language,duringCapture,left,"").text))return new Decoded(first.text,first.mean,false);}
+            catch(IOException e){android.util.Log.w("ShivAi","Name check skipped");}
+            return first;
+        }
         return run(pcm,language,duringCapture,(int)Math.max(1000,timeoutMs-(android.os.SystemClock.elapsedRealtime()-begun)),"");
     }
     private Decoded run(short[] pcm,String language,boolean duringCapture,int timeoutMs,String hint)throws IOException{

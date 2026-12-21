@@ -8,14 +8,15 @@ import java.util.List;
  * research thresholds must be calibrated on real consenting speakers. */
 final class EnrollmentQuality {
     static final int WINDOW_SECONDS=8,MIN_WINDOW_FRAMES=400,MIN_TOTAL_FRAMES=1200,MIN_WINDOWS=3,MAX_SECONDS=40;
-    static final double MIN_AGREEMENT=.68,MIN_EXISTING_MATCH=.70,MIN_MARGIN=.08;
+    static final double MIN_AGREEMENT=.68,MIN_EXISTING_MATCH=.70,MIN_MARGIN=.08,DUPLICATE_MATCH=.78;
     private final List<double[]> windows=new ArrayList<>();
     private final SpeakerMath.Average average=new SpeakerMath.Average();
     private int frames=0;
     private boolean acousticConflict;
     static final class Result {
-        final double[] sample; final String reason;
-        Result(double[] v,String r){sample=v;reason=r;}
+        final double[] sample; final String reason; /** Position of an already registered voice this sounds like, or -1. */ final int duplicate;
+        Result(double[] v,String r){this(v,r,-1);}
+        Result(double[] v,String r,int d){sample=v;reason=r;duplicate=d;}
         boolean accepted(){return sample!=null;}
     }
     /** Any acoustically inconsistent or only provisional window is a reason
@@ -43,6 +44,11 @@ final class EnrollmentQuality {
                 return new Result(null,"The sample changed too much between sections. Use one speaker, a quiet room and a steady microphone distance.");
         double[] sample=average.get();
         if(sample==null)return new Result(null,"Could not create a reliable voice sample.");
+        if((existing==null||existing.isEmpty())&&otherProfiles!=null){
+            int closest=-1;double match=DUPLICATE_MATCH;
+            for(int i=0;i<otherProfiles.size();i++){double score=SpeakerMath.profileSimilarity(sample,otherProfiles.get(i));if(score>=match){match=score;closest=i;}}
+            if(closest>=0)return new Result(sample,null,closest);
+        }
         if(existing!=null&&!existing.isEmpty()){
             double selected=SpeakerMath.profileSimilarity(sample,existing);
             if(selected<MIN_EXISTING_MATCH)

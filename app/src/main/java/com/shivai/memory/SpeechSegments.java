@@ -17,7 +17,7 @@ final class SpeechSegments implements AutoCloseable {
     // Publish review wording before the replacement so the live view and
     // durable save always retain the competing evidence.
     static void applyCandidate(Segment s,WhisperEngine.Decoded decoded,boolean hindi){
-        String candidate=decoded.text; s.whisperMean=decoded.mean;s.whisperNameSupported=decoded.nameSupported;
+        String candidate=hindi?decoded.text:AmountText.repair(decoded.text); s.whisperMean=decoded.mean;s.whisperNameSupported=decoded.nameSupported;
         switch(hindi?TranscriptPolicy.decideHindi(candidate,s.fastText):TranscriptPolicy.decide(candidate,s.fastText,s.mean,s.lowest,s.words,decoded.mean)){
             case ACCEPT:s.liveText=candidate;break;
             case KEEP_DRAFT_REVIEW:s.reviewText=candidate;break;

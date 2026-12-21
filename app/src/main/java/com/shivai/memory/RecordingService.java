@@ -10,14 +10,16 @@ import android.os.*;
 public final class RecordingService extends Service {
     private static final String CHANNEL="recording",STOP="com.shivai.memory.STOP_RECORDING";
     private static final int ID=41;
-    private static volatile boolean active;
+    private static volatile boolean active,checking;
     private static Runnable onStop,onReady;
     private static RecordingService running;
     static boolean active(){return active;}
     /** Call on the main thread while the activity is visible. startService (not
      * startForegroundService) cannot crash if the user stops immediately. */
-    static void start(Context context,Runnable ready,Runnable stop){
-        onReady=ready;onStop=stop;
+    static void start(Context context,Runnable ready,Runnable stop){start(context,ready,stop,false);}
+    /** checkingOnly: no recording, just finishing the check of one that already stopped. */
+    static void start(Context context,Runnable ready,Runnable stop,boolean checkingOnly){
+        checking=checkingOnly;onReady=ready;onStop=stop;
         try{context.startService(new Intent(context,RecordingService.class));}
         catch(RuntimeException e){android.util.Log.w("ShivAi","Background recording unavailable; keep the app open");}
     }
@@ -38,7 +40,7 @@ public final class RecordingService extends Service {
         }
         if(onStop==null){stopSelf();return START_NOT_STICKY;}
         try{
-            startForeground(ID,notification(false));running=this;active=true;
+            startForeground(ID,notification(checking));running=this;active=true;
             Runnable ready=onReady;if(ready!=null)ready.run();
         }catch(RuntimeException e){
             // Recording continues, but only while the app stays open.

@@ -68,7 +68,7 @@ function validate(body){
  const t=body.text.trim();
  if(!t||t.length>MAX_TEXT)return null;
  // Secondary obvious identifier checks; not an anonymizer or privacy guarantee.
- if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/iu.test(t)||/(?:\+?\d[\s().-]*){10,}/u.test(t)||/https?:\/\//iu.test(t))return null;
+ if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/iu.test(t)||/(?:\+?\p{Nd}[\s().-]*){10,}/u.test(t)||/https?:\/\//iu.test(t))return null;
  return {provider:body.provider,text:t};
 }
 function requestFor(p,cfg,text){

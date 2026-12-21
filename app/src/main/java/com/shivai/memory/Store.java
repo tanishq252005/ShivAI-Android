@@ -12,12 +12,18 @@ final class Store extends SQLiteOpenHelper {
         Person(long i,String n,double[] v){id=i;name=n;if(v!=null)samples.add(v);}
         double match(double[] voice){return SpeakerMath.profileSimilarity(voice,samples);}
     }
+    static final String IMPORTED="import:";
     static final class Line {
-        long id; long seconds; String text,name,candidate,kind,key,originalText,reviewText; int segment=-1; boolean edited;
+        long id; long seconds; String text,name,candidate,kind,key,originalText,reviewText; int segment=-1,checked=-1; boolean edited;
+        /** These words came from another phone's file. */ boolean imported(){return IMPORTED.equals(key);}
         Line(long id,long s,String t,String n,String c,String k){this.id=id;seconds=s;text=t;name=n;candidate=c;kind=k;}
         boolean hasCandidate(){return candidate!=null&&!candidate.trim().isEmpty();}
         String displayName(){if(hasCandidate()&&"Unknown speaker".equals(name)&&!Arrays.asList("mixed_voice","low_confidence_intro","transcript_conflict","intro_conflict","owner_conflict").contains(kind))return candidate;if("Unknown speaker".equals(name)&&key!=null&&key.startsWith("unknown:"))return "Possible speaker "+key.substring(8);return name;}
-        String identityNote(){if("mixed_voice".equals(kind))return "Possible speaker change or mixed speech · verify manually"+(hasCandidate()?" · heard name: "+candidate:"");if("ambiguous_voice".equals(kind))return "Voice matches multiple profiles too closely · assign manually";if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";if("low_confidence_intro".equals(kind))return "Uncertain spoken name: "+candidate+" · verify before assigning";if("transcript_conflict".equals(kind))return "Conflicting spoken name: "+candidate+" · verify manually";if("intro_conflict".equals(kind))return "Stated name "+candidate+" conflicts with voice evidence · verify manually";
+        String identityNote(){
+            if(!imported())return voiceNote();
+            String note=voiceNote();return "From another phone's file · not heard or verified by this phone"+(note.isEmpty()?"":"\n"+note);
+        }
+        private String voiceNote(){if("mixed_voice".equals(kind))return "Possible speaker change or mixed speech · verify manually"+(hasCandidate()?" · heard name: "+candidate:"");if("ambiguous_voice".equals(kind))return "Voice matches multiple profiles too closely · assign manually";if(!hasCandidate())return "";if("intro".equals(kind))return "Self-introduction · unconfirmed";if("low_confidence_intro".equals(kind))return "Uncertain spoken name: "+candidate+" · verify before assigning";if("transcript_conflict".equals(kind))return "Conflicting spoken name: "+candidate+" · verify manually";if("intro_conflict".equals(kind))return "Stated name "+candidate+" conflicts with voice evidence · verify manually";
             if("owner".equals(kind))return "Recognised by this person's own phone · unconfirmed";
             if("owner_conflict".equals(kind))return "Phones disagree: "+candidate+" · verify manually";
             if("shared_match".equals(kind))return "Shared voice profile · unverified";
@@ -30,7 +36,7 @@ final class Store extends SQLiteOpenHelper {
         long id,date; String language,engine,state="complete"; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,7);}
+    Store(Context c){super(c,"shivai.db",null,8);}
     // Overwrite deleted conversations and voice features instead of leaving
     // their bytes in unused database pages.
     @Override public void onConfigure(SQLiteDatabase db){
@@ -90,7 +96,7 @@ final class Store extends SQLiteOpenHelper {
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'local')");
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete')");
-        db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT, candidate_key TEXT, segment_index INTEGER NOT NULL DEFAULT -1, edited INTEGER NOT NULL DEFAULT 0, original_text TEXT, review_text TEXT)");
+        db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT, candidate_key TEXT, segment_index INTEGER NOT NULL DEFAULT -1, edited INTEGER NOT NULL DEFAULT 0, original_text TEXT, review_text TEXT, checked INTEGER NOT NULL DEFAULT -1)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
         createReviews(db);
         createCampp(db);
@@ -113,6 +119,7 @@ final class Store extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE memories ADD COLUMN state TEXT NOT NULL DEFAULT 'complete'");
             db.execSQL("UPDATE lines SET edited=1 WHERE name<>'Unknown speaker'");
         }
+        if(oldVersion<8)db.execSQL("ALTER TABLE lines ADD COLUMN checked INTEGER NOT NULL DEFAULT -1");
         if(oldVersion<7)db.execSQL("ALTER TABLE people ADD COLUMN source TEXT NOT NULL DEFAULT 'local'");
     }
     private static void createCampp(SQLiteDatabase db){db.execSQL("CREATE TABLE campp_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
@@ -173,8 +180,12 @@ final class Store extends SQLiteOpenHelper {
             db.setTransactionSuccessful();return id;
         }finally{db.endTransaction();}
     }
+    /** Deleted words can also remain in the write-ahead log until it is emptied. */
+    private static void forget(SQLiteDatabase db){
+        try(Cursor c=db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)",null)){c.moveToFirst();}catch(RuntimeException e){android.util.Log.w("ShivAi","Deleted data will be cleared from the log later");}
+    }
     synchronized void deletePerson(long id){
-        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("campp_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("campp_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}forget(db);
     }
     synchronized long save(String lang,String engine,List<Line> lines){return saveWithState(lang,engine,lines,"complete");}
     synchronized long saveWithState(String lang,String engine,List<Line> lines,String state){
@@ -191,7 +202,7 @@ final class Store extends SQLiteOpenHelper {
     private static ContentValues lineValues(Line l){
         ContentValues v=new ContentValues();v.put("seconds",l.seconds);v.put("text",l.text);v.put("name",l.name);
         v.put("candidate",l.candidate);v.put("candidate_kind",l.kind);v.put("candidate_key",l.key);
-        v.put("segment_index",l.segment);if(l.edited)v.put("edited",1);v.put("review_text",l.reviewText);if(l.originalText!=null)v.put("original_text",l.originalText);return v;
+        v.put("segment_index",l.segment);v.put("checked",l.checked);if(l.edited)v.put("edited",1);v.put("review_text",l.reviewText);if(l.originalText!=null)v.put("original_text",l.originalText);return v;
     }
     synchronized boolean applyRefinement(long memoryId,String engine,List<Line> refined){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
@@ -227,7 +238,7 @@ final class Store extends SQLiteOpenHelper {
     synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){
         List<Line> out=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,seconds,text,name,candidate,candidate_kind,candidate_key,segment_index,edited,original_text,review_text FROM lines WHERE memory_id=? ORDER BY CASE WHEN segment_index<0 THEN id ELSE segment_index END,id",new String[]{String.valueOf(id)})){while(c.moveToNext()){Line l=new Line(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5));l.key=c.getString(6);l.segment=c.getInt(7);l.edited=c.getInt(8)!=0;l.originalText=c.getString(9);l.reviewText=c.getString(10);out.add(l);}}return out;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,seconds,text,name,candidate,candidate_kind,candidate_key,segment_index,edited,original_text,review_text,checked FROM lines WHERE memory_id=? ORDER BY CASE WHEN segment_index<0 THEN id ELSE segment_index END,id",new String[]{String.valueOf(id)})){while(c.moveToNext()){Line l=new Line(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5));l.key=c.getString(6);l.segment=c.getInt(7);l.edited=c.getInt(8)!=0;l.originalText=c.getString(9);l.reviewText=c.getString(10);l.checked=c.getInt(11);out.add(l);}}return out;
     }
     synchronized void correct(Line line,String text,String speaker,boolean clear){
         ContentValues v=new ContentValues();v.put("text",text);v.put("edited",1);v.putNull("review_text");if(line.originalText==null&&!text.equals(line.text))v.put("original_text",line.text);
@@ -269,6 +280,6 @@ final class Store extends SQLiteOpenHelper {
         if(key==null)getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key IS NULL AND name=? AND candidate_kind='high' AND edited=0 AND review_text IS NULL",new String[]{String.valueOf(memoryId),candidate,"Unknown speaker"});
         else getWritableDatabase().update("lines",v,"memory_id=? AND candidate=? AND candidate_key=? AND name=? AND candidate_kind='high' AND edited=0 AND review_text IS NULL",new String[]{String.valueOf(memoryId),candidate,key,"Unknown speaker"});
     }
-    synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("cloud_reviews","memory_id=?",a);db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}}
+    synchronized void deleteMemory(long id){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("cloud_reviews","memory_id=?",a);db.delete("lines","memory_id=?",a);db.delete("memories","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}forget(db);}
 }
 

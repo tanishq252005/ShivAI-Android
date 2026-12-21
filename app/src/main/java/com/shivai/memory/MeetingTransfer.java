@@ -11,7 +11,7 @@ import javax.crypto.spec.SecretKeySpec;
 /** Encrypted copy of one phone's transcript for combining with another phone.
  * Contains words and names. Never audio or voice features. */
 final class MeetingTransfer {
-    static final int MAX_BYTES=4*1024*1024,MAX_LINES=3000,MAX_TEXT=20000;
+    static final int MAX_BYTES=4*1024*1024,MAX_LINES=3000,MAX_TEXT=4000;
     private static final byte[] MAGIC={'S','H','I','V','A','I','M',1};
     private static final SecureRandom RNG=new SecureRandom();
     static final class Meeting {

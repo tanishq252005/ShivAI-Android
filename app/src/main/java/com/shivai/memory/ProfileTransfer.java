@@ -32,7 +32,7 @@ final class ProfileTransfer {
         byte[] key=new byte[KEY_BYTES];for(int i=0;i<key.length;i++)key[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);return key;
     }
     private static void validName(String name){
-        if(name==null||name.trim().isEmpty()||name.length()>80||name.matches("(?s).*[\\p{Cc}\\p{Cf}].*"))throw new IllegalArgumentException("Invalid profile name");
+        if(name==null||name.trim().isEmpty()||name.length()>80||name.replaceAll("(?<=\\p{M})[\\u200c\\u200d]","").matches("(?s).*[\\p{Cc}\\p{Cf}].*"))throw new IllegalArgumentException("Invalid profile name");
     }
     private static double[] validated(double[] sample){
         if(sample==null||sample.length!=DIM)throw new IllegalArgumentException("Invalid voice dimensions");

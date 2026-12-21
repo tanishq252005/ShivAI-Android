@@ -26,6 +26,19 @@ final class ConversationIdentity {
         Reference(String n,List<double[]> v,boolean a,String id,boolean unverified){name=n;voices=v;alias=a;key=id;shared=unverified;}
         double similarity(double[] x){return SpeakerMath.profileSimilarity(x,voices);}
     }
+    /** Two saved copies of one person are not rivals: same name and same voice. */
+    static boolean samePerson(Reference a,Reference b){
+        if(a==b)return true;
+        if(a.name==null||b.name==null||!a.name.trim().equalsIgnoreCase(b.name.trim()))return false;
+        for(double[] v:a.voices)if(b.similarity(v)>=.70)return true;
+        return false;
+    }
+    /** Best score among other people. */
+    private static double rival(List<Reference> refs,Reference winner,double[] voice){
+        double second=-1;
+        if(winner!=null)for(Reference r:refs)if(!samePerson(winner,r))second=Math.max(second,r.similarity(voice));
+        return second;
+    }
     static List<Identity> identify(List<Utterance> statements,List<Reference> known,boolean allowMatching){
         // A separately recognized spelling can help a misheard introduction,
         // but only for temporally adjacent, strongly matching clean speech.
@@ -72,6 +85,7 @@ final class ConversationIdentity {
                     double score=r.similarity(u.voice);
                     if(score>best){second=best;best=score;winner=r;}else second=Math.max(second,score);
                 }
+                second=rival(refs,winner,u.voice);
                 if(winner!=null&&best>=.78&&!winner.name.equalsIgnoreCase(intro.name)){
                     // The same apparent voice gave another name, or conflicts
                     // with an enrolled profile. Don't guess which is correct.
@@ -106,6 +120,9 @@ final class ConversationIdentity {
                 double score=r.similarity(u.voice);
                 if(score>best){second=best;best=score;winner=r;}else if(score>second)second=score;
             }
+            // Prefer the sample recorded on this phone over a shared copy of the same person.
+            if(winner!=null&&winner.shared)for(Reference r:refs)if(!r.shared&&!r.alias&&samePerson(winner,r)&&r.similarity(u.voice)>=.70){winner=r;best=r.similarity(u.voice);break;}
+            second=rival(refs,winner,u.voice);
             int tier=SpeakerMath.tier(best,second,u.frames);
             if(intro!=null){
                 out.add(new Identity(intro.name,"intro",winner!=null&&tier==2&&winner.name.equalsIgnoreCase(intro.name)?winner.key:null));
