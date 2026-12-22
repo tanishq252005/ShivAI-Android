@@ -3,6 +3,12 @@
 > **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
+### Changes in 0.9.21
+From running the user's five test recordings through the app's models (Hindi read speech at 8 and 16 kHz, Harvard sentences, a short film monologue):
+- Silent passages are skipped. Given only silence, the models wrote words such as "hello", "जी" and "बिल्कुल".
+- A short remark inside a long English stretch goes to the English model: "Goodbye, my love." instead of "गुड बाय माय लॉफ".
+- Key points: "rs." inside words such as "lingers." was read as rupees; fixed. A sentence the note model picks without a clear cue must also mention a time, an amount, work, or the people present. "Not like hers" is no longer a correction. On the five recordings, 17 notes became 7.
+
 ### Changes in 0.9.20
 Fixes from testing 0.9.19 in a second session.
 - Notes for a 3-hour meeting took up to 17 seconds and could freeze the screen; now under 0.1 second. A different value for the same subject is flagged only within 15 minutes.

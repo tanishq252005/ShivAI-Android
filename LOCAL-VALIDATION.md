@@ -118,3 +118,6 @@ Whisper sometimes skips the first words of a passage. Tried and rejected because
 
 ## Three languages, 0.9.19 (GitHub runners and emulator)
 compare_models.py ran 13 offline models on 120 clips each of Monsoon en-IN, Monsoon hi-IN (spelling variants accepted) and MUCS 2021 Hindi-English. collect_outputs.py joined clips into conversations, cut them several ways and saved every model's text; rules were chosen on even conversations and checked on odd ones. Whisper Base: Hindi 162%, Hinglish 177-188%. Parakeet 110M English 7-8% on whole clips. With pause cutting at 3-15 s the Java code scored: English setting 9.1-9.2%; Hinglish setting English 11.9-15.1%, Hindi 18.0-20.2%.
+
+## User's test recordings, 0.9.21 (this workspace, sherpa-onnx 2.0.4 on CPU)
+Five public recordings sent for testing, kept out of the repository. Hindi read sentences (three speakers, two at 8 kHz) came out nearly word for word, with occasional errors such as खरगोश written as खरकोंश. Harvard and film English was exact apart from one word. Four words invented from silence and two English remarks routed to Hindi were fixed. Key points: 17 notes on content with nothing to note, now 7.

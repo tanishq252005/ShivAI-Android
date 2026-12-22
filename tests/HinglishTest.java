@@ -40,6 +40,10 @@ public final class HinglishTest {
         require(!l.english("मुझे report चाहिए","मुझे रिपोर्ट चाहिए",9),"a gap forgets the language");
         l=new MixedText.Language();require(!l.english("मेरी family में बहुत लोग हैं","मेरी फैमिली में बहुत लोग हैं",0)&&!l.english("meeting कल है","मीटिंग कल है",1),"Hinglish is not English");
         require(!new MixedText.Language().english("thank you very much","",0),"a cough is not English");
+        l=new MixedText.Language();for(int i=0;i<4;i++)l.english("she looks at the flowers and she says","",i);
+        require(l.english("गुड बाय माय लॉफ","गुड बाय माय लव",4),"short remark inside English talk");
+        float[] quiet=new float[16000],voice=new float[16000];for(int i=0;i<16000;i++){quiet[i]=(float)(.0013*Math.sin(i*.3));voice[i]=i>4000&&i<9000?(float)(.05*Math.sin(i*.12)):0;}
+        require(!MixedText.hasSpeech(quiet,0,16000)&&MixedText.hasSpeech(voice,0,16000),"silence is skipped, speech is kept");
         // Readings that disagree about facts are kept for review; script and spelling are not disagreements.
         require(MixedText.factsDiffer("budget पचास हज़ार है","budget पंद्रह हज़ार है"),"different amounts");require(MixedText.factsDiffer("deadline बढ़ाना है","deadline नहीं बढ़ाना है"),"missing नहीं");
         require(!MixedText.factsDiffer("meeting मंडे को है","meeting monday को है")&&!MixedText.factsDiffer("budget 50000 है","budget पचास हज़ार है"),"same facts, other spelling");
@@ -58,7 +62,7 @@ public final class HinglishTest {
         NoteEngine e;try(java.io.InputStream in=new java.io.FileInputStream(args[0])){e=new NoteEngine(in);}
         String[][] wanted={{"मुझे कल तक report भेज देना","Action items"},{"client को invoice friday तक भेजना है","Action items"},{"ek kaam karo quotation bhej do","Action items"},{"तुम design finalize कर देना","Action items"},{"हमने decide किया कि launch मार्च में करेंगे","Decisions"},{"venue final हो गया है","Decisions"},{"budget पचास हज़ार रुपये है","Key facts"},{"payment अभी तक नहीं आया","Key facts"},{"doctor का appointment शनिवार को ग्यारह बजे है","Key facts"},{"क्या हम deadline बढ़ा सकते हैं","Needs review"},{"delivery कब होगी","Needs review"},{"deadline मत बढ़ाना","Needs review"}};
         for(String[] w:wanted){NoteEngine.Note n=e.note(1,0,w[0]);require(n!=null&&NoteEngine.group(n,false).equals(w[1]),w[0]+" -> "+(n==null?"nothing":n.category));}
-        for(String t:new String[]{"मुझे चाय पसंद है","हाँ ठीक है","अरे यार बहुत गर्मी है आज","मैंने movie देखी बहुत अच्छी थी","अच्छा अच्छा"})require(e.note(1,0,t)==null,"small talk: "+t);
+        for(String t:new String[]{"It takes heat to bring out the odor.","The stale smell of old beer lingers.","Tacos al Pastor are my favorite.","Not like hers.","Time tricks me, expending days, months, or maybe years.","Got to the house, it all looks the same.","ठंड में रवि टोपी पहनकर विद्यालय जाता है","अक्षय की खीर गर्म हो गई","मुझे चाय पसंद है","हाँ ठीक है","अरे यार बहुत गर्मी है आज","मैंने movie देखी बहुत अच्छी थी","अच्छा अच्छा"})require(e.note(1,0,t)==null,"small talk: "+t);
         for(String[] p:new String[][]{{"meeting monday को है","sorry tuesday को है"},{"budget पचास हज़ार है","नहीं साठ हज़ार है"},{"meeting मंडे को है","नहीं ट्यूसडे को"}}){
             List<NoteEngine.Note> n=NoteEngine.select(new ArrayList<>(Arrays.asList(e.note(1,0,p[0]),e.note(2,6,p[1]))));require(n.size()==2&&NoteEngine.group(n.get(0),false).equals("Needs review"),"corrected: "+p[0]);}
         if(failures>0)throw new AssertionError(failures+" Hinglish cases fail");

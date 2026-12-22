@@ -75,10 +75,10 @@ final class SpeechTeam implements AutoCloseable {
         // Half a second of silence on each side steadies the Hindi model.
         final int pad=8000,n=raw.length/2;float[] padded=new float[n+2*pad],pcm=null;
         try{
-            double power=0;
-            for(int i=0;i<n;i++){float v=(short)((raw[2*i]&255)|((raw[2*i+1]&255)<<8))/32768f;padded[pad+i]=v;power+=v*v;}
+            for(int i=0;i<n;i++)padded[pad+i]=(short)((raw[2*i]&255)|((raw[2*i+1]&255)<<8))/32768f;
             Arrays.fill(raw,(byte)0);
-            if(Math.sqrt(power/n)<.0006)return new Decoded("",null,false);
+            // Given only silence, every model invents a word ("hello", "जी").
+            if(!MixedText.hasSpeech(padded,pad,n))return new Decoded("",null,false);
             pcm=Arrays.copyOfRange(padded,pad,pad+n);
             if(englishOnly){String t=run(english(),pcm);return result(MixedText.looped(t)?"":t,null);}
             String m=run(mixed,pcm),h=hindi==null?"":run(hindi,padded);

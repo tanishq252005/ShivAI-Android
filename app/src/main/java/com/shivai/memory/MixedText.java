@@ -18,6 +18,13 @@ final class MixedText {
     static double englishShare(String mixed){
         List<String> w=SoundKey.words(mixed);if(w.isEmpty())return 0;int n=0;for(String x:w)if(latin(x))n++;return (double)n/w.size();
     }
+    /** At least 0.16 s of 20 ms frames louder than -44 dBFS. Silence and room noise
+     * in the test recordings stayed below -55 dBFS; quiet speech is far above it. */
+    static boolean hasSpeech(float[] pcm,int from,int length){
+        int loud=0;
+        for(int at=from;at+320<=from+length;at+=320){double sum=0;for(int i=at;i<at+320;i++)sum+=pcm[i]*pcm[i];if(Math.sqrt(sum/320)>.006&&++loud>=8)return true;}
+        return false;
+    }
     /** A recogniser stuck on one word: "xp xp xp xp". */
     static boolean looped(String text){
         List<String> w=SoundKey.words(text);int run=1;
@@ -32,7 +39,8 @@ final class MixedText {
             if(position!=last+1)run=0;last=position;
             List<String> words=SoundKey.words(looped(mixed)?"":mixed);double share=englishShare(looped(mixed)?"":mixed);
             boolean clear=!words.isEmpty()&&share>=ENGLISH_SHARE&&!NOISE.contains(join(words));
-            boolean use=clear||run>=2&&words.size()>=2&&share>=.2||words.isEmpty()&&SoundKey.words(hindi).isEmpty();
+            // A short remark inside a long English stretch is English too: "Goodbye, my love."
+            boolean use=clear||run>=2&&words.size()>=2&&share>=.2||run>=3&&words.size()<=4||words.isEmpty()&&SoundKey.words(hindi).isEmpty();
             if(words.size()>=3)run=clear?run+1:0;
             return use;
         }

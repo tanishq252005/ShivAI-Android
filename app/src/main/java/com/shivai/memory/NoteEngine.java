@@ -17,7 +17,7 @@ final class NoteEngine {
     private double[] bias;
     private static final Pattern CORRECTION=Pattern.compile("(?iu)^(?:no[, ]+|actually[, ]+|sorry[, ]+|instead[, ]+|rather[, ]+|correction\\b|wait[, ]+|make (?:it|that)\\b|scratch that\\b|let me correct\\b|i take that back\\b|change (?:it|that) to\\b|not [\\p{L}0-9]+[, ]+(?:but |it(?:'s| is) )?|i meant\\b|matlab\\b|mera matlab\\b|balki\\b|नहीं[, ]+|बल्कि\\b|nahi[, ]+)"); 
     private static final Pattern QUALIFIED=Pattern.compile("(?iu)\\b(?:maybe|might|could|possibly|probably|tentative|if|unless|assuming|provided that|not|never|no|don['’]t|won['’]t|cannot|nahi|nahin)\\b|नहीं|मत|शायद|अगर|यदि");
-    private static final Pattern AMOUNT=Pattern.compile("(?iu)(?:[0-9०-९]|rupees|rs\\.?|inr|dollars|thousand|lakh|crore|hundred|रुपये|रुपए|हजार|लाख)");
+    private static final Pattern AMOUNT=Pattern.compile("(?iu)[0-9०-९]|(?<![\\p{L}\\p{M}])(?:rupees?|rs\\.?|inr|dollars?|thousand|lakhs?|crores?|hundred|रुपये|रुपए|रुपया|हजार|हज़ार|लाख|करोड़)(?![\\p{L}\\p{M}])");
     private static final Pattern ACTION_CUE=Pattern.compile("(?iu)\\b(?:please|need to|have to|must|should|will send|will submit|will review|will complete|will finish|will share|will arrange|follow up|make sure|remember to|kr dena|kar dena|bhej dena|karna hai|bhejna hai)\\b|कृपया|भेज देना|करना है|पूरा करना|(?:भेज|कर|दे|बता|बुला|बना|रख|मँगवा|मंगवा|करवा|बुक कर|ले) ?(?:देना|दो|दीजिए|दीजिएगा|लेना|लो)(?![\\p{L}\\p{M}])|[\\p{L}\\p{M}]+(?:ना|नी|ने) (?:है|हैं|होगा|होगी|पड़ेगा|पड़ेगी|चाहिए)(?![\\p{L}\\p{M}])(?! (?:कि|या|क्या))|\\b(?:bhej|kar|de|bata|bula|bana) (?:do|dena|dijiye|lena)\\b|\\b(?:dena|bhejna|karna|lena|bulana|banana) (?:hai|hoga|padega)\\b");
     /** Something expected that has not happened. */
     private static final Pattern PENDING=Pattern.compile("(?iu)(?:अभी तक|अब तक|still|yet|abhi tak|ab tak)(?![\\p{L}\\p{M}]).*(?:नहीं|not|nahi|pending)|(?:नहीं|not|nahi|haven't|hasn't).*(?:अभी तक|अब तक|yet|abhi tak)|(?<![\\p{L}\\p{M}])pending(?![\\p{L}\\p{M}])");
@@ -46,6 +46,7 @@ final class NoteEngine {
         String before=m.group(1)==null?"":m.group(1).toLowerCase(Locale.ROOT);
         return new String[]{m.group(2).toLowerCase(Locale.ROOT),PLAIN_WORDS.contains(before)?"":before};
     }
+    private static final Pattern ANCHOR=Pattern.compile("(?iu)(?<![\\p{L}\\p{M}])(?:we|we'll|we're|we've|us|our|you|your|let's|i'll|i will|i need|i have to|team|client|customer|vendor|boss|manager|project|report|meeting|deadline|budget|cost|price|payment|invoice|salary|rent|fee|fees|order|delivery|launch|release|app|server|design|plan|proposal|contract|document|file|email|call|office|account|sales|target|data|test|bug|issue|problem|risk|appointment|interview|booking|ticket|hum|humne|hamne|hamara|hamari|humara|humari|aap|aapko|tum|tumhe|हम|हमने|हमें|हमारा|हमारी|आप|आपको|तुम|तुम्हें|टीम|क्लाइंट|ग्राहक|प्रोजेक्ट|परियोजना|रिपोर्ट|मीटिंग|बैठक|बजट|लागत|कीमत|पेमेंट|भुगतान|बिल|किराया|ऑर्डर|डिलीवरी|लॉन्च|ऐप|सर्वर|डिजाइन|योजना|अनुबंध|फाइल|ईमेल|कॉल|ऑफिस|कार्यालय|समस्या|टेस्टिंग|काम|kaam|kam|paisa|paise|पैसे|पैसा)(?![\\p{L}\\p{M}])");
     static final class Prediction { final String label; final double score; final int matched;
         Prediction(String l,double s,int n){label=l;score=s;matched=n;}
     }
@@ -94,7 +95,9 @@ final class NoteEngine {
             else if(words(t).size()<=6)return null;
         }
         List<String> tokens=words(t);
-        boolean corrected=CORRECTION.matcher(raw.trim()).find()||raw.trim().matches("(?iu)^i mean\\b.*")&&words(raw).size()<=6&&valueType(raw)!=0;
+        Matcher fix=CORRECTION.matcher(raw.trim());
+        // "Not Monday, Tuesday" corrects a value; "Not like hers" corrects nothing.
+        boolean corrected=fix.find()&&(!fix.group().trim().toLowerCase(Locale.ROOT).startsWith("not ")||valueType(raw)!=0)||raw.trim().matches("(?iu)^i mean\\b.*")&&words(raw).size()<=6&&valueType(raw)!=0;
         if(!corrected){Matcher in=INLINE.matcher(raw);corrected=in.find()&&valueType(raw.substring(0,in.start()))!=0&&valueType(raw.substring(in.end()))!=0;}
         if(corrected)return new Note(lineId,seconds,CORRECTED,t,TIMING.matcher(t).find(),1.4);
         boolean timed=TIMING.matcher(t).find();
@@ -110,6 +113,10 @@ final class NoteEngine {
         if(tokens.size()<=4&&AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,TIMING.matcher(t).find(),.9);
         if(tokens.size()<3){if(TIMING.matcher(t).find()||AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,TIMING.matcher(t).find(),.9);return null;}
         Prediction p=predict(t);boolean timing=TIMING.matcher(t).find();
+        // Without a clear cue the small model guesses on everyday sentences
+        // ("It takes heat to bring out the odor"). It must also have something a
+        // meeting note is about: a time, an amount, work, or the people present.
+        if(!timing&&!AMOUNT.matcher(t).find()&&!ANCHOR.matcher(t).find())return null;
         // Avoid assigning a category solely from model priors or one matched token.
         if(p.matched<2){if(AMOUNT.matcher(t).find())return new Note(lineId,seconds,"Context needed",t,timing,.8);return null;}
         if("chatter".equals(p.label))return null;
