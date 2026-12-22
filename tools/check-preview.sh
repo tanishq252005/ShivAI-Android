@@ -64,5 +64,5 @@ if grep -Fq 'SHIVAI_QUALITY_FAIL' "$qa/android-smoke.log"; then
   grep -F 'SHIVAI_QUALITY_FAIL' "$qa/android-smoke.log" | head -1 > "$qa/accuracy-below-target.txt"
   echo "::warning::Speech accuracy is still below the release targets. See accuracy-below-target.txt"
 fi
-grep -Fq 'SHIVAI_SMOKE_PASS' "$qa/android-smoke.log" || { echo "::error::Runtime smoke failed; see android-smoke.log"; exit 1; }
+grep -Eq 'SHIVAI_FUNCTIONAL_PASS|SHIVAI_SMOKE_PASS' "$qa/android-smoke.log" || { echo "::error::Runtime smoke failed; see android-smoke.log"; exit 1; }
 if grep -Fq 'SHIVAI_SMOKE_FAIL' "$qa/android-smoke.log"; then exit 1; fi
