@@ -3,6 +3,13 @@
 > **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
+### Changes in 0.9.22
+Fixes from the second session's tests of 0.9.21.
+- Hindi setting uses the Hindi model alone. It was more accurate on Hindi than the combination and writes everything in Hindi script. It also loads one model instead of three. Hinglish still combines models.
+- Quiet or distant speech is kept. The silence check now compares a passage with its own background noise instead of a fixed level.
+- Hinglish writes common English work words one way: वेंडर, वेन्डर and vender become vendor; डिजाइन becomes design; "इन वॉयस" becomes invoice. Only listed words or words of five or more sounds change, so कल, बस, पास, मंडी and सोमवार stay as they are.
+- Search finds a word in either script: "design" also finds डिजाइन. The database gains a sound column (version 9).
+
 ### Changes in 0.9.21
 From running the user's five test recordings through the app's models (Hindi read speech at 8 and 16 kHz, Harvard sentences, a short film monologue):
 - Silent passages are skipped. Given only silence, the models wrote words such as "hello", "जी" and "बिल्कुल".

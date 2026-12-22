@@ -1,5 +1,9 @@
 name: Duplicate voice levels
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-candidate-0.9.22]
+    paths: [tools/duplicate_voices.py, .github/workflows/duplicate-voices.yml]
 permissions:
   contents: read
 jobs:

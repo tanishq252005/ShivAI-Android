@@ -16,8 +16,8 @@ on:
         type: boolean
         default: false
   push:
-    paths-ignore: ["**.md", "tools/collect_outputs.py", "tools/compare_models.py", ".github/workflows/co*.yml"]
-    branches: [release-prep-0.9.1, core-reliability-0.9.2, release-candidate-0.9.15, release-candidate-0.9.16, release-candidate-0.9.17, release-candidate-0.9.18, release-candidate-0.9.19, release-candidate-0.9.20, release-candidate-0.9.21]
+    paths-ignore: ["**.md", "tools/collect_outputs.py", "tools/compare_models.py", ".github/workflows/co*.yml", "tools/duplicate_voices.py", ".github/workflows/duplicate-voices.yml"]
+    branches: [release-prep-0.9.1, core-reliability-0.9.2, release-candidate-0.9.15, release-candidate-0.9.16, release-candidate-0.9.17, release-candidate-0.9.18, release-candidate-0.9.19, release-candidate-0.9.20, release-candidate-0.9.21, release-candidate-0.9.22]
 
 jobs:
   build:
@@ -104,7 +104,7 @@ jobs:
       - name: Upload ARM64 phone candidate (not yet device-validated)
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.21${{ inputs.compact_apk && '-compact' || '' }}-arm64-v8a-candidate-apk
+          name: ShivAi-Android-v0.9.22${{ inputs.compact_apk && '-compact' || '' }}-arm64-v8a-candidate-apk
           path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           retention-days: 7
           if-no-files-found: error
@@ -112,7 +112,7 @@ jobs:
       - name: Upload x86_64 emulator candidate
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.21${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
+          name: ShivAi-Android-v0.9.22${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
           path: app/build/outputs/apk/debug/app-x86_64-debug.apk
           retention-days: 1
           if-no-files-found: error
@@ -121,7 +121,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.legacy_apks
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.21${{ inputs.compact_apk && '-compact' || '' }}-legacy-abi-apks
+          name: ShivAi-Android-v0.9.22${{ inputs.compact_apk && '-compact' || '' }}-legacy-abi-apks
           path: |
             app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
             app/build/outputs/apk/debug/app-x86-debug.apk
@@ -143,7 +143,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_release_bundle
         uses: actions/upload-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.21-unsigned-release-aab
+          name: ShivAi-Android-v0.9.22-unsigned-release-aab
           path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 3
           if-no-files-found: error
@@ -167,7 +167,7 @@ jobs:
       - name: Download exact preview APK
         uses: actions/download-artifact@v4
         with:
-          name: ShivAi-Android-v0.9.21${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
+          name: ShivAi-Android-v0.9.22${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
           path: app/build/outputs/apk/debug
 
       - name: Download exact instrumented test APK
