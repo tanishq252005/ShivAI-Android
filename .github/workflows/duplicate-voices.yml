@@ -1,0 +1,12 @@
+name: Duplicate voice levels
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install --break-system-packages -q sherpa-onnx==2.0.4 numpy
+      - run: python3 tools/fetch_voice_models.py > /dev/null && python3 -u tools/duplicate_voices.py app/src/main/assets/models

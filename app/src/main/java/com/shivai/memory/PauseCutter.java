@@ -25,7 +25,7 @@ final class PauseCutter {
         recent[seen++%HISTORY]=level;
         if(seen%25==0||loud==0){double[] s=Arrays.copyOf(recent,Math.min(seen,HISTORY));Arrays.sort(s);loud=s[(int)(.9*(s.length-1))];}
         if(frames==levels.length)levels=Arrays.copyOf(levels,frames*2);
-        levels[frames++]=level;quietRun=level<Math.max(49,.12*loud)?quietRun+1:0;
+        levels[frames++]=level;quietRun=level<Math.max(10,.12*loud)?quietRun+1:0;
         if(cut>=0)return cut;
         if(quietRun>=PAUSE&&(long)frames*FRAME>=LEAST)return (frames-quietRun/2)*FRAME;
         if((long)frames*FRAME>=MOST){
@@ -39,7 +39,7 @@ final class PauseCutter {
     void cut(int bytes){
         int first=bytes/FRAME,left=Math.max(0,frames-first);
         System.arraycopy(levels,first,levels,0,left);frames=left;quietRun=0;
-        double floor=Math.max(49,.12*loud);for(int i=left-1;i>=0&&levels[i]<floor;i--)quietRun++;
+        double floor=Math.max(10,.12*loud);for(int i=left-1;i>=0&&levels[i]<floor;i--)quietRun++;
     }
     private static double level(byte[] b){
         double sum=0;for(int i=0;i<b.length;i+=2){int v=(short)((b[i]&255)|(b[i+1]&255)<<8);sum+=(double)v*v;}

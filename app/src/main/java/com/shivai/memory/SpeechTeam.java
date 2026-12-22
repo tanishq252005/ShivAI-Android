@@ -7,8 +7,8 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** The checking pass. Three small models that run on the phone:
- * Parakeet 110M for English, and for Hindi and Hinglish, Shruti together with
+/** The checking pass. Small models that run on the phone: Parakeet 110M for
+ * English, IndicConformer for Hindi, and for Hinglish Shruti together with
  * IndicConformer. MixedText decides whose words to keep. Audio never leaves. */
 final class SpeechTeam implements AutoCloseable {
     private static final String DIR="models/";
@@ -20,26 +20,24 @@ final class SpeechTeam implements AutoCloseable {
         final boolean nameSupported;
         Decoded(String t,String s,boolean n){text=t;second=s;nameSupported=n;}
     }
-    private final Context context;private final boolean englishOnly,light;
+    private final Context context;private final boolean englishOnly,hindiOnly,light;
     private final Collection<String> names;
     private OfflineRecognizer english,mixed,hindi;private boolean owns;
     private final MixedText.Language language=new MixedText.Language();
     /** @param names registered people, to recognise a slightly misheard introduction */
     SpeechTeam(Context c,String lang,Collection<String> names)throws IOException{
-        context=c.getApplicationContext();englishOnly=Models.EN.equals(lang);this.names=names;light=lowMemory(context);
+        context=c.getApplicationContext();englishOnly=Models.EN.equals(lang);hindiOnly=Models.HI.equals(lang);this.names=names;light=lowMemory(context);
         try{if(!SLOT.tryAcquire(5,TimeUnit.SECONDS))throw new IOException("Speech models are busy");owns=true;}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Interrupted",e);}
         try{
             if(englishOnly)english();
+            else if(hindiOnly&&!light)hindi();
             else{
                 OfflineMoonshineModelConfig m=new OfflineMoonshineModelConfig();
                 m.setPreprocessor(DIR+"shruti-preprocess.onnx");m.setEncoder(DIR+"shruti-encode.onnx");
                 m.setUncachedDecoder(DIR+"shruti-uncached-decode.onnx");m.setCachedDecoder(DIR+"shruti-cached-decode.onnx");
                 OfflineModelConfig model=new OfflineModelConfig();model.setMoonshine(m);mixed=open(model,"shruti-tokens.txt");
-                if(!light){
-                    OfflineNemoEncDecCtcModelConfig n=new OfflineNemoEncDecCtcModelConfig();n.setModel(DIR+"indic-hi.int8.onnx");
-                    model=new OfflineModelConfig();model.setNemo(n);hindi=open(model,"indic-hi-tokens.txt");
-                }
+                if(!light)hindi();
             }
         }catch(RuntimeException | Error e){close();throw e;}
     }
@@ -53,6 +51,10 @@ final class SpeechTeam implements AutoCloseable {
         model.setTokens(DIR+tokens);model.setNumThreads(Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)));model.setProvider("cpu");model.setDebug(false);
         OfflineRecognizerConfig config=new OfflineRecognizerConfig();config.setModelConfig(model);config.setDecodingMethod("greedy_search");
         return new OfflineRecognizer(context.getAssets(),config);
+    }
+    private void hindi(){
+        OfflineNemoEncDecCtcModelConfig n=new OfflineNemoEncDecCtcModelConfig();n.setModel(DIR+"indic-hi.int8.onnx");
+        OfflineModelConfig model=new OfflineModelConfig();model.setNemo(n);hindi=open(model,"indic-hi-tokens.txt");
     }
     private OfflineRecognizer english(){
         if(english==null){
@@ -81,6 +83,9 @@ final class SpeechTeam implements AutoCloseable {
             if(!MixedText.hasSpeech(padded,pad,n))return new Decoded("",null,false);
             pcm=Arrays.copyOfRange(padded,pad,pad+n);
             if(englishOnly){String t=run(english(),pcm);return result(MixedText.looped(t)?"":t,null);}
+            // Hindi setting: the Hindi model alone was more accurate on Hindi speech
+            // than any combination, and keeps everything in Hindi script.
+            if(hindiOnly){String h=hindi!=null?run(hindi,padded):run(mixed,pcm);return result(MixedText.looped(h)?"":h,null);}
             String m=run(mixed,pcm),h=hindi==null?"":run(hindi,padded);
             if(language.english(m,h,position)){
                 String e=run(english(),pcm);
@@ -90,6 +95,7 @@ final class SpeechTeam implements AutoCloseable {
         }finally{Arrays.fill(padded,0f);if(pcm!=null)Arrays.fill(pcm,0f);}
     }
     private Decoded result(String text,String other){
+        if(!englishOnly&&!hindiOnly)text=EnglishWords.normalise(text);
         String fixed=AmountText.repair(NameMatch.repair(text,names));
                 // A repaired name is a guess: keep it unconfirmed.
         boolean supported=NameMatch.supported(text,other,names)&&fixed.equals(AmountText.repair(text));

@@ -76,12 +76,12 @@ public final class PreviewSmoke extends Instrumentation {
      * The bounds catch a broken model; they are not the release targets. */
     private void checkRealSpeech(Context ctx)throws Exception{
         String[] rows=new String(fixture("real-speech/references.tsv"),java.nio.charset.StandardCharsets.UTF_8).split("\n");
-        for(String setting:new String[]{Models.MIX,Models.EN}){
+        for(String setting:new String[]{Models.MIX,Models.HI,Models.EN}){
             LiveChecker live=new LiveChecker(ctx,setting,java.util.Collections.<String>emptyList());
             try{
                 java.util.Map<String,int[]> totals=new java.util.TreeMap<>();long audio=0,spent=0;
                 for(String row:rows){
-                    String[] f=row.split("\t",-1);if(f.length!=3||Models.EN.equals(setting)&&!"en".equals(f[0]))continue;
+                    String[] f=row.split("\t",-1);if(f.length!=3||Models.EN.equals(setting)&&!"en".equals(f[0])||Models.HI.equals(setting)&&!"hi".equals(f[0]))continue;
                     byte[] clip=fixture("real-speech/"+f[1]+".pcm");long t=android.os.SystemClock.elapsedRealtime();
                     int[] e=errors(f[2],checkedFixture(ctx,live,"real-"+f[1]+".pcm",clip));
                     if(!totals.isEmpty()){spent+=android.os.SystemClock.elapsedRealtime()-t;audio+=clip.length/32;}
@@ -203,7 +203,7 @@ public final class PreviewSmoke extends Instrumentation {
             db.execSQL("INSERT INTO people VALUES (7,'Migration fixture','[]')");
             db.execSQL("INSERT INTO memories VALUES (9,1,'en-in','vosk')");
             db.execSQL("INSERT INTO lines VALUES (10,9,0,'Original text','Confirmed speaker',NULL,NULL)");
-            store.onUpgrade(db,5,8);
+            store.onUpgrade(db,5,9);
             try(Cursor c=db.rawQuery("SELECT id,name,source FROM people",null)){
                 require(c.moveToFirst()&&c.getLong(0)==7&&"local".equals(c.getString(2)),"old profile preserved");
             }
@@ -232,6 +232,10 @@ public final class PreviewSmoke extends Instrumentation {
                 require("We will meet Tuesday".equals(store.lines(memory).get(0).text), "corrected passage");
                 require(!store.memories("Tuesday").isEmpty(), "search corrected passage");
                 require(store.memories("%").isEmpty()&&store.memories("_").isEmpty(),"search treats wildcards as plain text");
+                long mixed=store.save(Models.MIX,"team",Arrays.asList(new Store.Line(0,0,"डिजाइन वेंडर को भेज दो","Unknown speaker",null,null)));
+                boolean crossFound=false,stray=false;for(Store.Memory m:store.memories("design vendor"))crossFound|=m.id==mixed;for(Store.Memory m:store.memories("budget"))stray|=m.id==mixed;
+                require(crossFound&&!stray,"search finds English words written in Hindi script, and nothing else");
+                store.deleteMemory(mixed);
                 store.deleteMemory(memory);
                 Store.Line checked=new Store.Line(0,0,"The report is ready","Unknown speaker",null,null);
                 checked.segment=0;checked.originalText="the report ready";

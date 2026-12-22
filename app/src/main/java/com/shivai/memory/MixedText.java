@@ -18,11 +18,14 @@ final class MixedText {
     static double englishShare(String mixed){
         List<String> w=SoundKey.words(mixed);if(w.isEmpty())return 0;int n=0;for(String x:w)if(latin(x))n++;return (double)n/w.size();
     }
-    /** At least 0.16 s of 20 ms frames louder than -44 dBFS. Silence and room noise
-     * in the test recordings stayed below -55 dBFS; quiet speech is far above it. */
+    /** At least 0.16 s clearly louder than the passage's own background: six times
+     * its quietest tenth, and above -62 dBFS. Relative, so quiet or distant speech
+     * is kept while silence and steady room noise are not. */
     static boolean hasSpeech(float[] pcm,int from,int length){
-        int loud=0;
-        for(int at=from;at+320<=from+length;at+=320){double sum=0;for(int i=at;i<at+320;i++)sum+=pcm[i]*pcm[i];if(Math.sqrt(sum/320)>.006&&++loud>=8)return true;}
+        int frames=length/320;if(frames<8)return false;double[] level=new double[frames];
+        for(int f=0;f<frames;f++){double sum=0;for(int i=from+f*320;i<from+f*320+320;i++)sum+=pcm[i]*pcm[i];level[f]=Math.sqrt(sum/320);}
+        double[] sorted=level.clone();Arrays.sort(sorted);double limit=Math.max(.0008,6*sorted[frames/10]);
+        int loud=0;for(double l:level)if(l>limit&&++loud>=8)return true;
         return false;
     }
     /** A recogniser stuck on one word: "xp xp xp xp". */

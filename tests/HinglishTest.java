@@ -44,6 +44,9 @@ public final class HinglishTest {
         require(l.english("गुड बाय माय लॉफ","गुड बाय माय लव",4),"short remark inside English talk");
         float[] quiet=new float[16000],voice=new float[16000];for(int i=0;i<16000;i++){quiet[i]=(float)(.0013*Math.sin(i*.3));voice[i]=i>4000&&i<9000?(float)(.05*Math.sin(i*.12)):0;}
         require(!MixedText.hasSpeech(quiet,0,16000)&&MixedText.hasSpeech(voice,0,16000),"silence is skipped, speech is kept");
+        float[] far=new float[16000],hum=new float[16000];Random noise=new Random(3);
+        for(int i=0;i<16000;i++){far[i]=(float)((i>4000&&i<9000?.004*Math.sin(i*.12):0)+.0002*noise.nextGaussian());hum[i]=(float)(.01*Math.sin(i*.05)+.002*noise.nextGaussian());}
+        require(MixedText.hasSpeech(far,0,16000),"speech at -50 dBFS is kept");require(!MixedText.hasSpeech(hum,0,16000),"a steady fan or hum is not speech");
         // Readings that disagree about facts are kept for review; script and spelling are not disagreements.
         require(MixedText.factsDiffer("budget पचास हज़ार है","budget पंद्रह हज़ार है"),"different amounts");require(MixedText.factsDiffer("deadline बढ़ाना है","deadline नहीं बढ़ाना है"),"missing नहीं");
         require(!MixedText.factsDiffer("meeting मंडे को है","meeting monday को है")&&!MixedText.factsDiffer("budget 50000 है","budget पचास हज़ार है"),"same facts, other spelling");
@@ -65,6 +68,10 @@ public final class HinglishTest {
         for(String t:new String[]{"It takes heat to bring out the odor.","The stale smell of old beer lingers.","Tacos al Pastor are my favorite.","Not like hers.","Time tricks me, expending days, months, or maybe years.","Got to the house, it all looks the same.","ठंड में रवि टोपी पहनकर विद्यालय जाता है","अक्षय की खीर गर्म हो गई","मुझे चाय पसंद है","हाँ ठीक है","अरे यार बहुत गर्मी है आज","मैंने movie देखी बहुत अच्छी थी","अच्छा अच्छा"})require(e.note(1,0,t)==null,"small talk: "+t);
         for(String[] p:new String[][]{{"meeting monday को है","sorry tuesday को है"},{"budget पचास हज़ार है","नहीं साठ हज़ार है"},{"meeting मंडे को है","नहीं ट्यूसडे को"}}){
             List<NoteEngine.Note> n=NoteEngine.select(new ArrayList<>(Arrays.asList(e.note(1,0,p[0]),e.note(2,6,p[1]))));require(n.size()==2&&NoteEngine.group(n.get(0),false).equals("Needs review"),"corrected: "+p[0]);}
+        // One spelling for English words; Hindi words untouched.
+        for(String[] p:new String[][]{{"vender ने invoice भेजा","vendor ने invoice भेजा"},{"वेंडर से बात करो","vendor से बात करो"},{"डिजाइन final हो गया","design final हो गया"},{"इन वॉयस भेज दो","invoice भेज दो"},{"मीटिंग मंडे को है","meeting monday को है"},{"हमारी कंपनी का बजट","हमारी company का budget"}})same(EnglishWords.normalise(p[0]),p[1]);
+        for(String t:new String[]{"कल मिलते हैं","बस हो गया","पास में है","सामान मंडी से आया","मैं सोमवार को आऊँगा","विकास का काम","सर दर्द हो रहा है","मेल मिलाप"})same(EnglishWords.normalise(t),t);
+        require(EnglishWords.soundIndex("डिजाइन वेंडर").contains(" design ")&&EnglishWords.soundIndex("vendor").contains(" vendor "),"search tokens match across scripts");
         if(failures>0)throw new AssertionError(failures+" Hinglish cases fail");
         System.out.println("PASS: Hindi, English and mixed speech");
     }
