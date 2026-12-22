@@ -6,7 +6,7 @@ Original model archives (including any included notices) are kept intact.
 
 Sherpa-ONNX v2.0.4 Android library (Apache 2.0), https://github.com/k2-fsa/sherpa-onnx
 Silero VAD (MIT), https://github.com/snakers4/silero-vad
-CAM++ / 3D-Speaker pretrained English VoxCeleb model for private evaluation: https://github.com/modelscope/3D-Speaker
+Voice recognition: CAM++ from 3D-Speaker by Alibaba DAMO Academy, Apache 2.0, https://github.com/modelscope/3D-Speaker. Trained on VoxCeleb2 (Nagrani, Chung, Zisserman et al., University of Oxford), CC BY 4.0, https://www.robots.ox.ac.uk/~vgg/data/voxceleb/.
 Check the exact model weights' license, dependency notices, and redistribution rights before release.
 
 Speech checking models, converted to 8-bit ONNX for phones; the weights are otherwise unchanged:

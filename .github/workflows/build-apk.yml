@@ -207,4 +207,24 @@ jobs:
           path: build/qa/
           if-no-files-found: warn
 
+  accuracy-targets:
+    # Green only when speech accuracy meets every release target. The app itself
+    # is tested by android-qa; this job never lowers or hides a target.
+    needs: android-qa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ShivAi-Android-QA
+          path: qa
+      - name: Speech accuracy against release targets
+        run: |
+          grep -aE 'Benchmark aggregate|REAL SPEECH|MEETING' qa/android-smoke.log || true
+          if [ -s qa/accuracy-below-target.txt ]; then
+            echo "::error::Below release targets: $(cat qa/accuracy-below-target.txt)"
+            exit 1
+          fi
+          echo "All speech accuracy targets met"
+
 
