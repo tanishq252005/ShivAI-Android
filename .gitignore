@@ -19,3 +19,4 @@ backend/node_modules/
 
 app/libs/*.aar
 app/src/main/assets/models/*.onnx
+__pycache__/
