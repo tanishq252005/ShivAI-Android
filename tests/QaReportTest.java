@@ -26,7 +26,7 @@ public final class QaReportTest {
         // Names (H2, L3, M4 and the test-case table).
         strong("My name is Tanishq Vishwakarma","Tanishq Vishwakarma");strong("Hello, I am Aditya","Aditya");strong("Mera naam Priyanshi hai","Priyanshi");
         strong("Good morning, I am Deepak from the sales team","Deepak");strong("My name is Dr. Asha Menon","Asha Menon");strong("Main Rohit bol raha hoon","Rohit");
-        for(String t:new String[]{"He said my name is Rahul","She told me my name is Priya","If my name is Rahul then the form is wrong","My name is missing from the invoice","My name is not important, the deadline is Friday"})notStrong(t);
+        for(String t:new String[]{"She told me, my name is Kritika","He told us that my name is Rahul","Usne bataya ki mera naam Priya hai","He said my name is Rahul","She told me my name is Priya","If my name is Rahul then the form is wrong","My name is missing from the invoice","My name is not important, the deadline is Friday"})notStrong(t);
         for(String t:new String[]{"His name is Rahul","I was talking to Priya yesterday","Main vegetarian hoon","I am pregnant","I am diabetic","I'm allergic to peanuts","Main office mein hoon","My name is missing from the invoice","I am vegetarian"})none(t);
         String joined="क्‍षितिज";ProfileTransfer.seal(joined,Collections.singletonList(voice(1,.1,2)),ProfileTransfer.newKey());
         NameDetector.Intro hindi=NameDetector.find("मेरा नाम "+joined+" है");require(hindi!=null&&hindi.name.equals(joined),"Hindi name with a joiner -> "+(hindi==null?"nothing":hindi.name));
@@ -92,8 +92,8 @@ public final class QaReportTest {
         List<String> people=Arrays.asList("Aditi Rao","Tanishq Vishwakarma");
         require("My name is Aditya.".equals(NameMatch.repair("My name is Aditya.",people)),"Aditya is never turned into Aditi");
         require("My name is Tanishq.".equals(NameMatch.repair("My name is Tanisk.",people))||"My name is Tanisk.".equals(NameMatch.repair("My name is Tanisk.",people)),"repair stays within one word");
-        for(String[] p:new String[][]{{"My name is Pria.","My name is Priya."},{"Hi, I am Arjune.","Hi, I am Arjun."}})require(p[1].equals(NameMatch.repair(p[0],Collections.<String>emptyList())),"common name: "+NameMatch.repair(p[0],Collections.<String>emptyList()));
-        for(String realName:new String[]{"My name is John.","My name is Zubin.","My name is Raven.","I am Mona."})require(realName.equals(NameMatch.repair(realName,Collections.<String>emptyList())),"real name kept: "+NameMatch.repair(realName,Collections.<String>emptyList()));
+        for(String[] p:new String[][]{{"My name is Rhuel, I will send it.","My name is Rahul, I will send it."}})require(p[1].equals(NameMatch.repair(p[0],Collections.<String>emptyList())),"common name: "+NameMatch.repair(p[0],Collections.<String>emptyList()));
+        for(String realName:new String[]{"My name is Nehal.","My name is Mona.","My name is Pria.","Hi, I am Arjune.","I am Aditya.","My name is John.","My name is Zubin.","My name is Raven.","I am Mona."})require(realName.equals(NameMatch.repair(realName,Collections.<String>emptyList())),"real name kept: "+NameMatch.repair(realName,Collections.<String>emptyList()));
         require(!NameMatch.supported("My name is Rhuel.",null,null),"a repaired name stays uncertain");
         require("Send Tanish the file.".equals(NameMatch.repair("Send Tanish the file.",people)),"only introductions are repaired");
         if(failures>0)throw new AssertionError(failures+" QA cases fail");

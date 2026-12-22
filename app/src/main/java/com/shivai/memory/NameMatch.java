@@ -17,7 +17,7 @@ final class NameMatch {
         String match=null;
         for(String n:names){
             if(n==null||SoundKey.words(n).isEmpty()||SoundKey.hindi(n)!=SoundKey.hindi(heard))continue;String candidate=first(n);if(SoundKey.words(candidate).isEmpty())continue;
-            if(!SoundKey.close(heard.toLowerCase(Locale.ROOT),candidate.toLowerCase(Locale.ROOT)))continue;
+            String a=KnownNames.skeleton(heard),b=KnownNames.skeleton(candidate);if(a.length()<2||!a.equals(b))continue;
             if(match!=null&&!match.equalsIgnoreCase(candidate))return text; // Two people fit: do not choose.
             match=candidate;
         }

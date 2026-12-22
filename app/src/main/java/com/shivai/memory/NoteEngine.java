@@ -30,6 +30,8 @@ final class NoteEngine {
     private static final Pattern SUBJECT=Pattern.compile("(?iu)([\\p{L}\\p{M}]+)?\\s*\\b(budget|cost|price|deadline|due date|meeting|launch|rent|salary|fee|fees|invoice|delivery|flight|appointment|interview|total|payment|discount|event|demo|review)\\b");
     private static final Set<String> PLAIN_WORDS=new HashSet<>(Arrays.asList("the a an our my your his her their this that is was and so now new final actually".split(" ")));
     private static final Set<String> ANOTHER=new HashSet<>(Arrays.asList("other","another","second","next","last","previous","old","first"));
+    /** Seconds within which two values for one subject count as a change. */
+    static final long CHANGE_WINDOW=15*60;
     static final String CHANGED="Changed value — review",CORRECTED="Correction — review earlier statement",SUPERSEDED="Earlier statement — review nearby correction";
     /** 'd' for a day, date or time, 'a' for an amount, 0 for neither. */
     static char valueType(String t){if(DAY.matcher(t).find())return 'd';for(String x:CriticalFacts.tokens(t))if(x.startsWith("#"))return 'a';return 0;}
@@ -164,15 +166,20 @@ final class NoteEngine {
             Note earlier=result.get(target);
             if(!earlier.category.contains("review")&&!earlier.category.equals("Open question"))result.set(target,relabel(earlier,SUPERSEDED));
         }
-        // The same subject given two different values without the word "correction".
-        for(int i=0;i<result.size();i++)for(int k=i+1;k<result.size();k++){
-            Note a=result.get(i),b=result.get(k);
-            String[] x=subject(a.text),y=subject(b.text);
-            if(x==null||y==null||!x[0].equals(y[0])||!x[1].isEmpty()&&!y[1].isEmpty()&&!x[1].equals(y[1])||!x[1].equals(y[1])&&(ANOTHER.contains(x[1])||ANOTHER.contains(y[1])))continue;
-            char type=valueType(a.text);if(type==0||type!=valueType(b.text)||values(a.text,type).equals(values(b.text,type)))continue;
-            if(!a.category.contains("review")&&!a.category.equals("Open question"))result.set(i,relabel(a,CHANGED));
-            if(!b.category.contains("review")&&!b.category.equals("Open question"))result.set(k,relabel(b,CHANGED));
+        // The same subject given two different values within a few minutes, without
+        // the word "correction". Each note is read once; only nearby notes are compared.
+        int n=result.size();String[][] subjects=new String[n][];char[] types=new char[n];List<List<String>> vals=new ArrayList<>(n);
+        for(int i=0;i<n;i++){String t=result.get(i).text;subjects[i]=subject(t);types[i]=subjects[i]==null?0:valueType(t);vals.add(types[i]==0?null:values(t,types[i]));}
+        boolean[] changed=new boolean[n];
+        for(int i=0;i<n;i++){
+            String[] x=subjects[i];if(x==null||types[i]==0)continue;
+            for(int k=i+1;k<n&&result.get(k).seconds-result.get(i).seconds<=CHANGE_WINDOW;k++){
+                String[] y=subjects[k];
+                if(y==null||types[k]!=types[i]||!x[0].equals(y[0])||!x[1].isEmpty()&&!y[1].isEmpty()&&!x[1].equals(y[1])||!x[1].equals(y[1])&&(ANOTHER.contains(x[1])||ANOTHER.contains(y[1])))continue;
+                if(!vals.get(i).equals(vals.get(k))){changed[i]=true;changed[k]=true;}
+            }
         }
+        for(int i=0;i<n;i++){Note a=result.get(i);if(changed[i]&&!a.category.contains("review")&&!a.category.equals("Open question"))result.set(i,relabel(a,CHANGED));}
         return result;
     }
 }

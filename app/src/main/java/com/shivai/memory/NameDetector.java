@@ -40,6 +40,16 @@ final class NameDetector {
         for(String s:value.trim().split("\\s+")){if(b.length()>0)b.append(' ');b.append(Character.toUpperCase(s.charAt(0))).append(s.substring(1));}
         return b.toString();
     }
+    /** Verbs that make what follows someone else's words, up to five words later:
+     * "She told me, my name is Kritika". */
+    private static final Set<String> REPORTING=new HashSet<>(Arrays.asList("said says saying told tells telling asked asks wrote writes thinks thought claims claimed believes believed replied answered announced kaha kehta kehti kahaa bola boli bolta bolti bataya batati batata कहा कहती कहता बोला बोली बोलता बताया बताती बताता".split(" ")));
+    static boolean reported(String before){
+        if(REPORTED.matcher(before).find())return true;
+        int cut=-1;for(String stop:new String[]{".","!","?","।","\n"})cut=Math.max(cut,before.lastIndexOf(stop));
+        String[] w=before.substring(cut+1).trim().split("[^\\p{L}\\p{M}]+");
+        for(int i=Math.max(0,w.length-5);i<w.length;i++)if(REPORTING.contains(w[i].toLowerCase(Locale.ROOT)))return true;
+        return false;
+    }
     /** True when nothing but a greeting or filler comes before, within the sentence. */
     private static boolean leadIn(String text,int start){
         String before=text.substring(0,start);
@@ -50,7 +60,7 @@ final class NameDetector {
     private static Intro scan(String text, Pattern pattern, boolean requireBoundary){
         Matcher m=pattern.matcher(text);
         while(m.find()){
-            if(REPORTED.matcher(text.substring(0,m.start())).find())continue;
+            if(reported(text.substring(0,m.start())))continue;
             if(pattern==EXPLICIT||pattern==MYSELF){
                 Matcher spelled=SPELLED.matcher(text);spelled.region(m.end(),text.length());
                 if(spelled.lookingAt()){
@@ -129,7 +139,7 @@ final class NameDetector {
         while(m.find()){
             String value=m.group(1);boolean ok=true;
             for(String word:value.split("\\s+"))if(ordinary(word))ok=false;
-            if(REPORTED.matcher(input.substring(0,m.start())).find())ok=false;
+            if(reported(input.substring(0,m.start())))ok=false;
             // "main ... hoon" also states moods, jobs and places: an unlisted
             // lower-case word is not offered as a name.
             if(ok&&!KnownNames.contains(value.split("[\\s-]+")[0])&&!Character.isUpperCase(value.charAt(0)))ok=false;

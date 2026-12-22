@@ -8,7 +8,7 @@ import java.util.List;
  * research thresholds must be calibrated on real consenting speakers. */
 final class EnrollmentQuality {
     static final int WINDOW_SECONDS=8,MIN_WINDOW_FRAMES=400,MIN_TOTAL_FRAMES=1200,MIN_WINDOWS=3,MAX_SECONDS=40;
-    static final double MIN_AGREEMENT=.68,MIN_EXISTING_MATCH=.70,MIN_MARGIN=.08,DUPLICATE_MATCH=.78;
+    static final double MIN_AGREEMENT=.68,MIN_EXISTING_MATCH=.70,MIN_MARGIN=.08,/** The app treats .70 as probably the same person, so warn from there. */ DUPLICATE_MATCH=.70;
     private final List<double[]> windows=new ArrayList<>();
     private final SpeakerMath.Average average=new SpeakerMath.Average();
     private int frames=0;

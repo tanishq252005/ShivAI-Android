@@ -25,10 +25,10 @@ android {
         applicationId 'com.shivai.memory'
         minSdk 24
         targetSdk 36
-        versionCode 28
+        versionCode 29
         testInstrumentationRunner 'com.shivai.memory.PreviewSmoke'
         testApplicationId 'com.shivai.memory.preview.test'
-        versionName '0.9.19'
+        versionName '0.9.20'
         if (!shivaiSplitApks) { ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' } }
     }
     if (shivaiSplitApks) {

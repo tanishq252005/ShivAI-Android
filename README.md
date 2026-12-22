@@ -3,6 +3,13 @@
 > **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
+### Changes in 0.9.20
+Fixes from testing 0.9.19 in a second session.
+- Notes for a 3-hour meeting took up to 17 seconds and could freeze the screen; now under 0.1 second. A different value for the same subject is flagged only within 15 minutes.
+- "She told me, my name is Kritika" and "Usne bataya ki mera naam Priya hai" are no longer taken as the speaker's own name.
+- Name repair now changes only vowels and never a listed name: Nehal stays Nehal. Short or unclear names are left as heard.
+- Registering a voice that is already saved now warns from the same level at which the app would recognise that person (0.70, was 0.78).
+
 ### Changes in 0.9.19
 Hindi, English and Hinglish all work. The checking pass is new, chosen by testing 13 offline models on the same real Indian recordings (tools/compare_models.py).
 - Choose Hinglish (the default; it also handles either language alone), Hindi, or English. English is the most accurate when nobody speaks Hindi.
