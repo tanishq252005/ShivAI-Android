@@ -43,9 +43,12 @@ Always tell people before you record them and get their consent. Recording laws 
 
 **Category:** Productivity. **Contact email:** (yours). **Privacy policy URL:** required. Publish PRIVACY.md on a public page (for example GitHub Pages or your website) after filling in its placeholders.
 
+## Download size
+From Google Play on a typical phone (arm64): about 163 MB at install (app 41 MB plus core models 122 MB: Hinglish, voices, Hindi live draft). The English accuracy pack (166 MB) and the Hindi accuracy pack (131 MB) download through Google Play only when someone first picks that language. Hindi and Hinglish work without the Hindi pack, using the Hinglish model alone, which is less accurate. English needs its pack.
+
 ## 5. App content answers
 - **Data safety:** "Does your app collect or share any of the required user data types?" → **No**. The app has no network permission. Audio, voice profiles and transcripts stay on the device. Sharing happens only when the user chooses Android's share sheet, which Play does not count as collection.
-- **Permissions:** Microphone, used for recording conversations the user starts. The foreground service type is microphone: the declaration video or text should show recording continuing with the notification visible after the user leaves the app.
+- **Permissions:** Microphone, used for recording conversations the user starts. Foreground service types: *microphone* (ShivAi's recording; the declaration should show recording continuing, with the notification visible, after the user leaves the app) and *data sync* (added by Google's own Play Asset Delivery library, which installs the English and Hindi packs). For data sync, say it is used only by Google Play Asset Delivery to install language packs the user asked for.
 - **Ads:** No. **Target audience:** 18+. **Content rating:** fill in the questionnaire (no violence, no user-to-user communication) for an Everyone/3+ type rating.
 - **Government app / financial features / health:** No.
 
