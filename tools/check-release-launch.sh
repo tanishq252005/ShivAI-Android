@@ -15,7 +15,8 @@ import re,sys,html
 x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
 for m in re.finditer(r'<node [^>]*>',x):
     n=m.group(0);t=re.search(r' text="([^"]*)"',n)
-    if t and sys.argv[2].lower() in html.unescape(t.group(1)).lower():
+    want=sys.argv[2].lower();have=html.unescape(t.group(1)).lower() if t else None
+    if t and (have==want[1:] if want.startswith('=') else want in have):
         a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
 P
 ); [ -n "$b" ] || return 1; adb shell input tap $b; sleep 2; }
@@ -44,7 +45,7 @@ for pack in English Hindi; do
   tab settings; found=0
   for i in 1 2 3 4 5 6; do if tap "Get $pack accuracy pack"; then found=1; break; fi; scrolldown; done
   if [ $found = 0 ]; then echo "::error::No 'Get $pack accuracy pack' button in Settings. Screen: $(texts)"; fail=1; continue; fi
-  tap "Download" || { echo "::error::No Download button for the $pack pack"; fail=1; continue; }
+  tap "=Download" || { echo "::error::No Download button for the $pack pack"; fail=1; continue; }
   ok=0; for i in $(seq 1 45); do sleep 2; dump; if ! grep -qiE ' text="download"' "$out/ui.xml"; then ok=1; break; fi; done
   adb exec-out screencap -p > "$out/pack-$pack.png"
   if [ $ok = 1 ]; then echo "$pack pack: downloaded and installed"; else dump; echo "::error::$pack pack did not finish: $(grep -o 'text="[^"]*"' "$out/ui.xml" | tr '\n' ' ' | cut -c1-400)"; fail=1; adb shell input keyevent BACK; fi
