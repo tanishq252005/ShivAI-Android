@@ -22,7 +22,7 @@ final class PlayPacks {
         final AssetManager assets;final String dir;
         Source(AssetManager a,String d){assets=a;dir=d;}
     }
-    static String label(String pack){return ENGLISH.equals(pack)?"English accuracy pack (about 130 MB)":"Hindi accuracy pack (about 175 MB)";}
+    static String label(String pack){return ENGLISH.equals(pack)?"English accuracy pack (about 165 MB)":"Hindi accuracy pack (about 130 MB)";}
     private static String probe(String pack){return ENGLISH.equals(pack)?"parakeet-encoder.int8.onnx":"indic-hi.int8.onnx";}
     static Source find(Context c,String pack){
         try(InputStream in=c.getAssets().open("models/"+probe(pack))){return new Source(c.getAssets(),"models/");}
