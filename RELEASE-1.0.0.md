@@ -1,0 +1,55 @@
+# ShivAi 1.0.0: Google Play release steps
+
+Package name: `com.shivai.memory`. Version 1.0.0 (code 32).
+
+## 1. Create your upload key (once, on your own computer, keep it forever)
+```
+keytool -genkeypair -v -keystore shivai-upload.jks -alias shivai -keyalg RSA -keysize 4096 -validity 10000
+```
+Store the .jks file and both passwords in two safe places. Never put them in the repository or send them in chat.
+With Play App Signing (the default for new apps), Google holds the final app key. If you lose this upload key, Google can reset it.
+
+## 2. Let GitHub sign the bundle
+Go to the repository, then Settings > Secrets and variables > Actions > New repository secret. Add four secrets:
+
+| Name | Value |
+|---|---|
+| SHIVAI_UPLOAD_KEYSTORE_B64 | output of `base64 -w0 shivai-upload.jks` (on Mac: `base64 -i shivai-upload.jks`) |
+| SHIVAI_KEYSTORE_PASSWORD | keystore password |
+| SHIVAI_KEY_ALIAS | `shivai` |
+| SHIVAI_KEY_PASSWORD | key password |
+
+Then open Actions > "Play release bundle" > Run workflow on branch `release-1.0.0`. The `ShivAi-1.0.0-play-bundle` artifact holds `ShivAi-1.0.0.aab` and a size report. Its last lines must say `PLAY_BUNDLE_OK` and "Bundle signed with your upload key".
+
+## 3. Play Console
+1. Create app: name ShivAi, default language English (India), App, Free.
+2. Upload the .aab first to **Internal testing**, install it from Play on two or three real phones, and record one real meeting on each. Only then promote it to Production.
+3. **If your Play developer account is a personal account created after 13 Nov 2023**, Production stays locked until a closed test has had at least 12 testers opted in for 14 days in a row. In that case, "deployment tomorrow" means starting the closed test tomorrow. Organisation accounts (registered business, D-U-N-S number) do not have this rule.
+
+## 4. Store listing (draft, edit freely)
+**Short description (80 max):** Record, transcribe and remember conversations — offline, in Hindi, English and Hinglish.
+
+**Full description:**
+ShivAi turns your conversations into searchable memory, entirely on your phone.
+
+• Works offline. Speech recognition, speaker recognition and note-making run on the device. ShivAi has no internet permission, so recordings and transcripts cannot leave your phone through the app.
+• Hindi, English and Hinglish. Choose the language for each conversation. Hinglish mode writes English work words in English.
+• Knows who spoke. Register the voices of people who agree to it, and ShivAi labels who said what.
+• Key points. Amounts, dates, decisions and tasks are pulled out as notes you can check against the transcript.
+• Search across scripts. Searching "design" also finds डिजाइन.
+• Share or back up. You choose what to share, and backups are encrypted with your own password.
+
+Always tell people before you record them and get their consent. Recording laws differ by place.
+
+**Category:** Productivity. **Contact email:** (yours). **Privacy policy URL:** required. Publish PRIVACY.md on a public page (for example GitHub Pages or your website) after filling in its placeholders.
+
+## 5. App content answers
+- **Data safety:** "Does your app collect or share any of the required user data types?" → **No**. The app has no network permission. Audio, voice profiles and transcripts stay on the device. Sharing happens only when the user chooses Android's share sheet, which Play does not count as collection.
+- **Permissions:** Microphone, used for recording conversations the user starts. The foreground service type is microphone: the declaration video or text should show recording continuing with the notification visible after the user leaves the app.
+- **Ads:** No. **Target audience:** 18+. **Content rating:** fill in the questionnaire (no violence, no user-to-user communication) for an Everyone/3+ type rating.
+- **Government app / financial features / health:** No.
+
+## 6. What is verified, and what is not
+Verified automatically on every build: unit suites, emulator install and launch through every screen, the release bundle split as Play serves it (base under 200 MB on every phone type), all models present, no network permission, 16 KB native library alignment, not debuggable.
+
+Not yet verified: real phones (low-end 4 GB, mid-range and flagship), real meetings in ordinary rooms, and Indian voices for speaker recognition. Hinglish word accuracy on hard mixed speech is still below target (about 46–50% word errors on the test set; English 5.7% in English mode, Hindi about 11% counting the same word in either script as correct). Launch with these stated limits, or label the first release as early access.
