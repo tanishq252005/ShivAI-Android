@@ -31,7 +31,7 @@ P
 ); [ -n "$b" ] || { echo "::warning::No $1 tab"; return 1; }; adb shell input tap $b; sleep 2; }
 texts(){ dump; grep -o ' text="[^"]*"' "$out/ui.xml" | sed 's/ text=//' | grep -v '""' | tr '\n' '|' | cut -c1-900; echo; }
 shows(){ dump; grep -q "$1" "$out/ui.xml"; }
-scrolldown(){ adb shell input swipe 500 1600 500 400 300; sleep 1; }
+scrolldown(){ local wh w h; wh=$(adb shell wm size | tr -d '\r' | awk '{print $NF}' | tail -1); w=${wh%x*}; h=${wh#*x}; adb shell input swipe $((w/2)) $((h*7/10)) $((w/2)) $((h*3/10)) 400; sleep 1; }
 adb logcat -c
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 15
