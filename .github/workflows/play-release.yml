@@ -1,0 +1,144 @@
+name: Play release bundle
+
+# Builds the Google Play app bundle (AAB). The speech and voice models travel in
+# an install-time asset pack, so the base module stays under Play's 200 MB limit
+# and the app never downloads anything after install.
+#
+# Signing: add these four repository secrets (Settings > Secrets and variables >
+# Actions) and the bundle is signed with your upload key:
+#   SHIVAI_UPLOAD_KEYSTORE_B64   base64 of your upload .jks file
+#   SHIVAI_KEYSTORE_PASSWORD     SHIVAI_KEY_ALIAS     SHIVAI_KEY_PASSWORD
+# Without them the bundle is built unsigned and the job says so.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-1.0.0]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          for package in "platforms;android-36" "build-tools;36.0.0" "platform-tools"; do
+            for attempt in 1 2 3; do
+              if "$SDKMANAGER" "$package"; then break; fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+              sleep $((attempt * 10))
+            done
+          done
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Download and verify AI models
+        run: |
+          python3 tools/fetch_models.py
+          python3 tools/fetch_voice_models.py
+
+      - name: Move models into the install-time asset pack
+        run: |
+          rm -rf modelpack/src/main/assets/models
+          mv app/src/main/assets/models modelpack/src/main/assets/models
+          du -sh modelpack/src/main/assets/models
+
+      - name: Upload key
+        env:
+          KS: ${{ secrets.SHIVAI_UPLOAD_KEYSTORE_B64 }}
+          KSP: ${{ secrets.SHIVAI_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.SHIVAI_KEY_ALIAS }}
+          KP: ${{ secrets.SHIVAI_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            { echo "SHIVAI_KEYSTORE=$RUNNER_TEMP/upload.jks"; echo "SHIVAI_KEYSTORE_PASSWORD=$KSP"; echo "SHIVAI_KEY_ALIAS=$KA"; echo "SHIVAI_KEY_PASSWORD=$KP"; echo "SIGNED=yes"; } >> "$GITHUB_ENV"
+          else
+            echo "SIGNED=no" >> "$GITHUB_ENV"
+            echo "::warning::No upload key secrets: the bundle is UNSIGNED. Play Console will not accept it until it is signed with your upload key."
+          fi
+
+      - name: Build release bundle
+        run: gradle -PshivaiPlayBundle=true :app:bundleRelease --no-daemon
+
+      - name: Check the bundle as Google Play will split it
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          # A throwaway key only for these local test APKs; it never signs the bundle.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass testtest -keypass testtest -alias test -keyalg RSA -keysize 2048 -validity 30 -dname CN=ShivAiTest > /dev/null 2>&1
+          SIGN="--ks=$RUNNER_TEMP/test.jks --ks-pass=pass:testtest --ks-key-alias=test --key-pass=pass:testtest"
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=$AAB --output=$RUNNER_TEMP/play.apks $SIGN
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=$AAB --output=$RUNNER_TEMP/universal.apks --mode=universal $SIGN
+          mkdir -p build/release && unzip -o -q $RUNNER_TEMP/universal.apks universal.apk -d build/release
+          mkdir -p $RUNNER_TEMP/split && unzip -o -q $RUNNER_TEMP/play.apks -d $RUNNER_TEMP/split
+          python3 tools/check_play_bundle.py $RUNNER_TEMP/split build/release/universal.apk | tee build/release/play-size-report.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/release/universal.apk | grep -E "^package|debuggable" | tee -a build/release/play-size-report.txt
+          if "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/release/universal.apk | grep -q "application-debuggable"; then echo "::error::Release build is debuggable"; exit 1; fi
+          if [ "$SIGNED" = yes ]; then jarsigner -verify $AAB > /dev/null && echo "Bundle signed with your upload key" | tee -a build/release/play-size-report.txt; else echo "Bundle UNSIGNED" | tee -a build/release/play-size-report.txt; fi
+          cp $AAB build/release/ShivAi-1.0.0.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShivAi-1.0.0-play-bundle
+          path: |
+            build/release/ShivAi-1.0.0.aab
+            build/release/play-size-report.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShivAi-1.0.0-release-test-apk
+          path: build/release/universal.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  release-launch:
+    # Installs the release build exactly as produced from the bundle and checks
+    # that it starts, finds its models and survives a minute of use.
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ShivAi-1.0.0-release-test-apk
+          path: build/release
+      - name: Free disk
+        run: if [ -d "$ANDROID_HOME/ndk" ]; then sudo rm -rf "$ANDROID_HOME/ndk"; fi
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          ram-size: 4096M
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: bash tools/check-release-launch.sh build/release/universal.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShivAi-1.0.0-release-launch-evidence
+          path: build/release-qa/
+          if-no-files-found: warn

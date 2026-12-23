@@ -1,0 +1,9 @@
+// Install-time asset pack: Google Play delivers the speech and voice models
+// together with the app, so nothing is downloaded later and the app stays
+// offline. The app reads them through AssetManager exactly as before.
+// The release workflow moves app/src/main/assets/models here before bundling.
+plugins { id 'com.android.asset-pack' }
+assetPack {
+    packName = "modelpack"
+    dynamicDelivery { deliveryType = "install-time" }
+}

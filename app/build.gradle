@@ -18,17 +18,21 @@ if (shivaiCompact) {
 }
 // Release signing comes only from the environment. Never commit a keystore.
 def releaseStore = System.getenv('SHIVAI_KEYSTORE')
+// Play release: the models travel in the install-time asset pack (Play's base
+// module limit is 200 MB; the models are about 450 MB).
+def shivaiPlayBundle = providers.gradleProperty('shivaiPlayBundle').orElse('false').get().toBoolean()
 android {
+    if (shivaiPlayBundle) { assetPacks = [':modelpack'] }
     namespace 'com.shivai.memory'
     compileSdk 36
     defaultConfig {
         applicationId 'com.shivai.memory'
         minSdk 24
         targetSdk 36
-        versionCode 31
+        versionCode 32
         testInstrumentationRunner 'com.shivai.memory.PreviewSmoke'
         testApplicationId 'com.shivai.memory.preview.test'
-        versionName '0.9.22'
+        versionName '1.0.0'
         if (!shivaiSplitApks) { ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' } }
     }
     if (shivaiSplitApks) {

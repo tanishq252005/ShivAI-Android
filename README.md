@@ -3,6 +3,11 @@
 > **Not for installation or distribution yet.** v0.9.17 is an unreleased source checkpoint.
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
+### Changes in 1.0.0 (first Play release)
+- Google Play bundle: the speech and voice models travel in an install-time asset pack, so the app fits Play's 200 MB base limit and still works fully offline from the first launch. See RELEASE-1.0.0.md.
+- The release build is checked automatically: base size per phone type, every model present, no network permission, 16 KB native-library alignment, not debuggable, and a first launch through every screen on an emulator.
+- Network permissions are blocked in the manifest so no library can add them.
+
 ### Changes in 0.9.22
 Fixes from the second session's tests of 0.9.21.
 - Hindi setting uses the Hindi model alone. It was more accurate on Hindi than the combination and writes everything in Hindi script. It also loads one model instead of three. Hinglish still combines models.
