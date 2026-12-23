@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
         lang=getPreferences(MODE_PRIVATE).getString("lang",Models.MIX);
         if(!Models.EN.equals(lang)&&!Models.HI.equals(lang))lang=Models.MIX;
         if(!Models.EN.equals(lang)&&!Models.available(this,Models.HI))lang=Models.EN;
+        // Play build: English comes as a pack; start in Hinglish until it is installed.
+        if(Models.EN.equals(lang)&&!Models.available(this,Models.EN)&&Models.available(this,Models.HI))lang=Models.MIX;
         speechMode=getPreferences(MODE_PRIVATE).getString("speechMode",getPreferences(MODE_PRIVATE).getBoolean("accurateSpeech",true)?TranscriptPolicy.ACCURATE:TranscriptPolicy.FAST);
         File[] leftovers=getCacheDir().listFiles();if(leftovers!=null)for(File item:leftovers)if(item.getName().startsWith("shivai-speech-"))Models.remove(item);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
@@ -157,8 +159,52 @@ public class MainActivity extends Activity {
     void selectLanguage(){
         new AlertDialog.Builder(this).setTitle("Transcription language").setSingleChoiceItems(new String[]{"Hinglish • Hindi and English together","Hindi","English"},Models.MIX.equals(lang)?0:Models.HI.equals(lang)?1:2,(d,i)->{
             if(i!=2&&!Models.available(this,Models.HI)){d.dismiss();requestHindiPack();return;}
-            lang=i==0?Models.MIX:i==1?Models.HI:Models.EN;getPreferences(MODE_PRIVATE).edit().putString("lang",lang).apply();d.dismiss();render();
+            if(i==2&&!Models.available(this,Models.EN)){d.dismiss();getPack(PlayPacks.ENGLISH,Models.EN,false);return;}
+            String chosen=i==0?Models.MIX:i==1?Models.HI:Models.EN;
+            if(i==1&&!PlayPacks.ready(this,PlayPacks.HINDI)){d.dismiss();getPack(PlayPacks.HINDI,chosen,true);return;}
+            setLanguage(chosen);d.dismiss();
         }).setNegativeButton("Cancel",null).show();
+    }
+    void setLanguage(String chosen){lang=chosen;getPreferences(MODE_PRIVATE).edit().putString("lang",lang).apply();render();}
+    private com.google.android.play.core.assetpacks.AssetPackStateUpdateListener packListener;
+    /** Google Play downloads the pack; the app itself never goes online.
+     * @param optional the language also works without the pack, less accurately */
+    void getPack(String pack,String language,boolean optional){
+        if(PlayPacks.ready(this,pack)){setLanguage(language);return;}
+        if(busy||refining){toast("Finish the current recording first.");return;}
+        LinearLayout v=column();v.setPadding(dp(20),dp(10),dp(20),dp(4));
+        v.addView(text(PlayPacks.ENGLISH.equals(pack)
+            ?"English needs the English accuracy pack. Google Play downloads it once (about 165 MB); after that English works offline. Wi-Fi is recommended."
+            :"The Hindi accuracy pack makes Hindi transcripts more accurate and also improves Hinglish. Google Play downloads it once (about 130 MB); after that it works offline. Wi-Fi is recommended.",15,WHITE,false));
+        TextView status=text("",14,MUTED,false);space(v,8);v.addView(status);
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(PlayPacks.label(pack)).setView(scrollDialog(v)).setPositiveButton("Download",null)
+            .setNegativeButton(optional?"Use without it":"Cancel",(d,w)->{if(optional)setLanguage(language);});
+        AlertDialog dialog=b.create();
+        dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+            view.setEnabled(false);status.setText("Asking Google Play…");
+            PlayPacks.stop(this,packListener);
+            packListener=PlayPacks.listen(this,state->runOnUiThread(()->{
+                if(destroyed||!pack.equals(state.name()))return;
+                switch(state.status()){
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.DOWNLOADING:status.setText("Downloading… "+PlayPacks.percent(state)+"%");break;
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.TRANSFERRING:status.setText("Installing…");break;
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.WAITING_FOR_WIFI:
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.REQUIRES_USER_CONFIRMATION:status.setText("Waiting for your permission to use mobile data…");PlayPacks.confirm(this);break;
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.COMPLETED:
+                        PlayPacks.stop(this,packListener);packListener=null;
+                        if(PlayPacks.ready(this,pack)){status.setText("Ready");toast(PlayPacks.label(pack).replaceAll(" \\(.*","")+" is ready.");dialog.dismiss();setLanguage(language);}
+                        else status.setText("Downloaded, but the models could not be found. Please reinstall ShivAi from Google Play.");
+                        break;
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.FAILED:
+                    case com.google.android.play.core.assetpacks.model.AssetPackStatus.CANCELED:
+                        PlayPacks.stop(this,packListener);packListener=null;
+                        status.setText("The download did not finish. Check your connection and try again.");view.setEnabled(true);break;
+                    default:status.setText("Waiting for Google Play…");
+                }
+            }));
+            PlayPacks.fetch(this,pack,()->runOnUiThread(()->{if(destroyed)return;status.setText("Google Play could not download the pack. It works only when ShivAi is installed from Google Play.");view.setEnabled(true);}));
+        }));
+        dialog.show();
     }
     ScrollView scrollDialog(View content){ScrollView scroll=new ScrollView(this);scroll.addView(content);return scroll;}
     void consentRecord(){
@@ -513,6 +559,7 @@ public class MainActivity extends Activity {
         if(busy||transferBusy){toast("Finish the current task first.");return;}
         if(refining){toast("The last recording is still being checked. Wait, or cancel it: parts already checked are kept.");return;}
         if(name==null&&!Models.EN.equals(lang)&&!Models.available(this,Models.HI)){requestHindiPack();return;}
+        if(Models.EN.equals(lang)&&!Models.available(this,Models.EN)){getPack(PlayPacks.ENGLISH,Models.EN,false);return;}
         discardPending();
         page="record";live.clear();liveNoteKeys.clear();render();
         enrollName=name;matchEnabled=match;interruptedByPause=false;busy=true;running=true;
@@ -1196,6 +1243,8 @@ public class MainActivity extends Activity {
         LinearLayout packs=panel();packs.addView(text("Speech models on this phone",19,WHITE,true));space(packs,7);
         packs.addView(text("English: Parakeet TDT-CTC 110M by NVIDIA and Suno (CC BY 4.0). Hindi: IndicConformer by AI4Bharat (MIT). Hinglish: Shruti by Udgam Labs (Apache 2.0). Quick draft: Vosk (Apache 2.0). Voices: CAM++ by 3D-Speaker (Apache 2.0), trained on VoxCeleb (CC BY 4.0, University of Oxford). The first and second were converted for phones.",14,MUTED,false));
         if(!Models.available(this,Models.HI))addButton(packs,button("Install Hindi speech pack",false,this::requestHindiPack));
+        if(!PlayPacks.ready(this,PlayPacks.ENGLISH))addButton(packs,button("Get English accuracy pack",false,()->getPack(PlayPacks.ENGLISH,Models.EN,false)));
+        if(!PlayPacks.ready(this,PlayPacks.HINDI))addButton(packs,button("Get Hindi accuracy pack",false,()->getPack(PlayPacks.HINDI,lang,true)));
         LinearLayout intelligence=panel();intelligence.addView(text("Local note intelligence",19,WHITE,true));space(intelligence,7);intelligence.addView(text(notes==null?"Note classifier unavailable.":"A compact bilingual classifier selects important excerpts, possible decisions and tasks. The full transcript stays accessible. This is extractive, not a generative LLM.",14,MUTED,false));
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
@@ -1224,6 +1273,6 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onPause(){super.onPause();if(busy&&(enrollName!=null||!RecordingService.active())){interruptedByPause=true;running=false;}if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();}
-    @Override protected void onDestroy(){destroyed=true;running=false;RecordingService.stop(this);holdProcessor(false);hideLock();if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";if(pendingExport!=null){Arrays.fill(pendingExport,(byte)0);pendingExport=null;}super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;PlayPacks.stop(this,packListener);running=false;RecordingService.stop(this);holdProcessor(false);hideLock();if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";if(pendingExport!=null){Arrays.fill(pendingExport,(byte)0);pendingExport=null;}super.onDestroy();}
 }
 

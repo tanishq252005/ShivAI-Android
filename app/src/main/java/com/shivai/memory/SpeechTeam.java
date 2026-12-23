@@ -22,7 +22,7 @@ final class SpeechTeam implements AutoCloseable {
     }
     private final Context context;private final boolean englishOnly,hindiOnly,light;
     private final Collection<String> names;
-    private OfflineRecognizer english,mixed,hindi;private boolean owns;
+    private OfflineRecognizer english,mixed,hindi;private boolean owns,englishMissing;
     private final MixedText.Language language=new MixedText.Language();
     /** @param names registered people, to recognise a slightly misheard introduction */
     SpeechTeam(Context c,String lang,Collection<String> names)throws IOException{
@@ -30,15 +30,10 @@ final class SpeechTeam implements AutoCloseable {
         try{if(!SLOT.tryAcquire(5,TimeUnit.SECONDS))throw new IOException("Speech models are busy");owns=true;}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Interrupted",e);}
         try{
-            if(englishOnly)english();
-            else if(hindiOnly&&!light)hindi();
-            else{
-                OfflineMoonshineModelConfig m=new OfflineMoonshineModelConfig();
-                m.setPreprocessor(DIR+"shruti-preprocess.onnx");m.setEncoder(DIR+"shruti-encode.onnx");
-                m.setUncachedDecoder(DIR+"shruti-uncached-decode.onnx");m.setCachedDecoder(DIR+"shruti-cached-decode.onnx");
-                OfflineModelConfig model=new OfflineModelConfig();model.setMoonshine(m);mixed=open(model,"shruti-tokens.txt");
-                if(!light)hindi();
-            }
+            // Without the English or Hindi pack, Shruti (always installed) covers that language.
+            if(englishOnly){if(english()==null)shruti();}
+            else if(hindiOnly&&!light){hindi();if(hindi==null)shruti();}
+            else{shruti();if(!light)hindi();}
         }catch(RuntimeException | Error e){close();throw e;}
     }
     /** Phones with little memory use one model for Hindi and Hinglish. */
@@ -47,20 +42,31 @@ final class SpeechTeam implements AutoCloseable {
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();manager.getMemoryInfo(info);
         return manager.isLowRamDevice()||info.totalMem<2_600_000_000L;
     }
-    private OfflineRecognizer open(OfflineModelConfig model,String tokens){
-        model.setTokens(DIR+tokens);model.setNumThreads(Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)));model.setProvider("cpu");model.setDebug(false);
+    private void shruti(){
+        OfflineMoonshineModelConfig m=new OfflineMoonshineModelConfig();
+        m.setPreprocessor(DIR+"shruti-preprocess.onnx");m.setEncoder(DIR+"shruti-encode.onnx");
+        m.setUncachedDecoder(DIR+"shruti-uncached-decode.onnx");m.setCachedDecoder(DIR+"shruti-cached-decode.onnx");
+        OfflineModelConfig model=new OfflineModelConfig();model.setMoonshine(m);mixed=open(model,DIR+"shruti-tokens.txt",context.getAssets());
+    }
+    /** Shruti-only mode, used when a language pack is missing or memory is short. */
+    boolean reduced(){return english==null&&hindi==null;}
+    private OfflineRecognizer open(OfflineModelConfig model,String tokens,android.content.res.AssetManager assets){
+        model.setTokens(tokens);model.setNumThreads(Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)));model.setProvider("cpu");model.setDebug(false);
         OfflineRecognizerConfig config=new OfflineRecognizerConfig();config.setModelConfig(model);config.setDecodingMethod("greedy_search");
-        return new OfflineRecognizer(context.getAssets(),config);
+        return new OfflineRecognizer(assets,config);
     }
     private void hindi(){
-        OfflineNemoEncDecCtcModelConfig n=new OfflineNemoEncDecCtcModelConfig();n.setModel(DIR+"indic-hi.int8.onnx");
-        OfflineModelConfig model=new OfflineModelConfig();model.setNemo(n);hindi=open(model,"indic-hi-tokens.txt");
+        PlayPacks.Source s=PlayPacks.find(context,PlayPacks.HINDI);if(s==null)return;
+        OfflineNemoEncDecCtcModelConfig n=new OfflineNemoEncDecCtcModelConfig();n.setModel(s.dir+"indic-hi.int8.onnx");
+        OfflineModelConfig model=new OfflineModelConfig();model.setNemo(n);hindi=open(model,s.dir+"indic-hi-tokens.txt",s.assets);
     }
     private OfflineRecognizer english(){
-        if(english==null){
+        if(english==null&&!englishMissing){
+            PlayPacks.Source s=PlayPacks.find(context,PlayPacks.ENGLISH);
+            if(s==null){englishMissing=true;return null;}
             OfflineTransducerModelConfig t=new OfflineTransducerModelConfig();
-            t.setEncoder(DIR+"parakeet-encoder.int8.onnx");t.setDecoder(DIR+"parakeet-decoder.int8.onnx");t.setJoiner(DIR+"parakeet-joiner.int8.onnx");
-            OfflineModelConfig model=new OfflineModelConfig();model.setTransducer(t);model.setModelType("nemo_transducer");english=open(model,"parakeet-tokens.txt");
+            t.setEncoder(s.dir+"parakeet-encoder.int8.onnx");t.setDecoder(s.dir+"parakeet-decoder.int8.onnx");t.setJoiner(s.dir+"parakeet-joiner.int8.onnx");
+            OfflineModelConfig model=new OfflineModelConfig();model.setTransducer(t);model.setModelType("nemo_transducer");english=open(model,s.dir+"parakeet-tokens.txt",s.assets);
         }
         return english;
     }
@@ -82,16 +88,16 @@ final class SpeechTeam implements AutoCloseable {
             // Given only silence, every model invents a word ("hello", "जी").
             if(!MixedText.hasSpeech(padded,pad,n))return new Decoded("",null,false);
             pcm=Arrays.copyOfRange(padded,pad,pad+n);
-            if(englishOnly){String t=run(english(),pcm);return result(MixedText.looped(t)?"":t,null);}
+            if(englishOnly){OfflineRecognizer e=english();String t=run(e!=null?e:mixed,pcm);return result(MixedText.looped(t)?"":t,null);}
             // Hindi setting: the Hindi model alone was more accurate on Hindi speech
             // than any combination, and keeps everything in Hindi script.
             if(hindiOnly){String h=hindi!=null?run(hindi,padded):run(mixed,pcm);return result(MixedText.looped(h)?"":h,null);}
             String m=run(mixed,pcm),h=hindi==null?"":run(hindi,padded);
-            if(language.english(m,h,position)){
+            if(language.english(m,h,position)&&english()!=null){
                 String e=run(english(),pcm);
                 if(!SoundKey.words(e).isEmpty()&&!MixedText.looped(e))return result(e,null);
             }
-            return result(MixedText.combine(m,h,light),h.isEmpty()?null:m);
+            return result(MixedText.combine(m,h,light||hindi==null),h.isEmpty()?null:m);
         }finally{Arrays.fill(padded,0f);if(pcm!=null)Arrays.fill(pcm,0f);}
     }
     private Decoded result(String text,String other){

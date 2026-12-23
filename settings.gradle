@@ -3,4 +3,6 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 rootProject.name = "ShivAi"
 include(":app")
 include(":modelpack")
+include(":englishpack")
+include(":hindipack")
 

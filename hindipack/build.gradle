@@ -1,0 +1,7 @@
+// On-demand asset pack: Google Play downloads it the first time someone picks
+// this language (see PlayPacks.java). Filled by the release workflow.
+plugins { id 'com.android.asset-pack' }
+assetPack {
+    packName = "hindi"
+    dynamicDelivery { deliveryType = "on-demand" }
+}

@@ -4,7 +4,7 @@
 > The existing synthetic ASR and speaker acceptance gates are still failing; do not push or build a public APK.
 
 ### Changes in 1.0.0 (first Play release)
-- Google Play bundle: the speech and voice models travel in an install-time asset pack, so the app fits Play's 200 MB base limit and still works fully offline from the first launch. See RELEASE-1.0.0.md.
+- Smaller install from Google Play. The app and its core models (Hinglish, voices, Hindi live draft) install together. The English accuracy pack and the Hindi accuracy pack are Play asset packs that Google Play downloads the first time someone chooses that language; after that they work offline. The app itself still has no internet permission. Without the Hindi pack, Hindi and Hinglish use the Hinglish model alone (as on low-memory phones). English needs its pack. See RELEASE-1.0.0.md.
 - The release build is checked automatically: base size per phone type, every model present, no network permission, 16 KB native-library alignment, not debuggable, and a first launch through every screen on an emulator.
 - Network permissions are blocked in the manifest so no library can add them.
 

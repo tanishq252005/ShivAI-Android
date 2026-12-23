@@ -16,7 +16,7 @@ final class Models {
     static boolean available(Context context,String id){
         if(hasModel(new File(new File(context.getFilesDir(),"models"),id),id))return true;
         try(InputStream in=context.getAssets().open("models/"+id+".zip")){return true;}
-        catch(IOException e){return false;}
+        catch(IOException e){return packed(context,id)!=null;}
     }
     static synchronized void installHindi(Context context,InputStream input)throws IOException{
         File root=new File(context.getFilesDir(),"models");
@@ -32,7 +32,16 @@ final class Models {
     static synchronized File unpack(Context context, String id) throws IOException {
         File target=new File(new File(context.getFilesDir(),"models"),id);
         if(hasModel(target,id))return target;
-        try(InputStream source=context.getAssets().open("models/"+id+".zip")){return unpackStream(context,id,source);}
+        InputStream source;
+        try{source=context.getAssets().open("models/"+id+".zip");}
+        catch(IOException e){File f=packed(context,id);if(f==null)throw e;source=new FileInputStream(f);}
+        try(InputStream in=source){return unpackStream(context,id,in);}
+    }
+    /** In the Play build the English draft model travels in the English pack. */
+    private static File packed(Context context,String id){
+        if(!EN.equals(id))return null;
+        File d=PlayPacks.folder(context,PlayPacks.ENGLISH);File f=d==null?null:new File(d,id+".zip");
+        return f!=null&&f.isFile()?f:null;
     }
     private static File unpackStream(Context context,String id,InputStream input)throws IOException {
         File root = new File(context.getFilesDir(),"models");

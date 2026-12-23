@@ -18,11 +18,11 @@ if (shivaiCompact) {
 }
 // Release signing comes only from the environment. Never commit a keystore.
 def releaseStore = System.getenv('SHIVAI_KEYSTORE')
-// Play release: the models travel in the install-time asset pack (Play's base
-// module limit is 200 MB; the models are about 450 MB).
+// Play release: core models (Hinglish, voices, Hindi draft) install with the app;
+// the English and Hindi accuracy packs come from Play when first chosen.
 def shivaiPlayBundle = providers.gradleProperty('shivaiPlayBundle').orElse('false').get().toBoolean()
 android {
-    if (shivaiPlayBundle) { assetPacks = [':modelpack'] }
+    if (shivaiPlayBundle) { assetPacks = [':modelpack', ':englishpack', ':hindipack'] }
     namespace 'com.shivai.memory'
     compileSdk 36
     defaultConfig {
@@ -74,6 +74,8 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    // Lets Google Play deliver the English and Hindi packs; the app stays without network access.
+    implementation 'com.google.android.play:asset-delivery:2.3.0'
 }
 
 

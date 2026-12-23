@@ -52,11 +52,14 @@ jobs:
           python3 tools/fetch_models.py
           python3 tools/fetch_voice_models.py
 
-      - name: Move models into the install-time asset pack
+      - name: Split models into the core pack and the English and Hindi packs
         run: |
-          rm -rf modelpack/src/main/assets/models
-          mv app/src/main/assets/models modelpack/src/main/assets/models
-          du -sh modelpack/src/main/assets/models
+          for p in modelpack englishpack hindipack; do rm -rf $p/src/main/assets/models; mkdir -p $p/src/main/assets/models; done
+          M=app/src/main/assets/models
+          mv $M/parakeet-* $M/en-in.zip englishpack/src/main/assets/models/
+          mv $M/indic-hi* hindipack/src/main/assets/models/
+          mv $M/* modelpack/src/main/assets/models/ && rmdir $M
+          du -sh */src/main/assets/models
 
       - name: Upload key
         env:
@@ -85,6 +88,9 @@ jobs:
           SIGN="--ks=$RUNNER_TEMP/test.jks --ks-pass=pass:testtest --ks-key-alias=test --key-pass=pass:testtest"
           java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=$AAB --output=$RUNNER_TEMP/play.apks $SIGN
           java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=$AAB --output=$RUNNER_TEMP/universal.apks --mode=universal $SIGN
+          # Play-like install for the emulator: on-demand packs are served locally.
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=$AAB --output=build/release/local-testing.apks --local-testing $SIGN
+          cp "$RUNNER_TEMP/bundletool.jar" build/release/
           mkdir -p build/release && unzip -o -q $RUNNER_TEMP/universal.apks universal.apk -d build/release
           mkdir -p $RUNNER_TEMP/split && unzip -o -q $RUNNER_TEMP/play.apks -d $RUNNER_TEMP/split
           python3 tools/check_play_bundle.py $RUNNER_TEMP/split build/release/universal.apk | tee build/release/play-size-report.txt
@@ -105,7 +111,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ShivAi-1.0.0-release-test-apk
-          path: build/release/universal.apk
+          path: |
+            build/release/universal.apk
+            build/release/local-testing.apks
+            build/release/bundletool.jar
           retention-days: 7
           if-no-files-found: error
 
@@ -135,7 +144,7 @@ jobs:
           ram-size: 4096M
           emulator-boot-timeout: 300
           disable-animations: true
-          script: bash tools/check-release-launch.sh build/release/universal.apk
+          script: bash tools/check-release-launch.sh build/release/local-testing.apks
       - if: always()
         uses: actions/upload-artifact@v4
         with:
