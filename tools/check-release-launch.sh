@@ -19,6 +19,17 @@ for m in re.finditer(r'<node [^>]*>',x):
         a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
 P
 ); [ -n "$b" ] || return 1; adb shell input tap $b; sleep 2; }
+# Bottom tabs by their id, since the same words can appear in page text.
+tab(){ dump; local b; b=$(python3 - "$out/ui.xml" "$1" <<'P'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
+for m in re.finditer(r'<node [^>]*>',x):
+    n=m.group(0)
+    if 'resource-id="com.shivai.memory:id/nav_%s"'%sys.argv[2] in n:
+        a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
+P
+); [ -n "$b" ] || { echo "::warning::No $1 tab"; return 1; }; adb shell input tap $b; sleep 2; }
+texts(){ dump; grep -o ' text="[^"]*"' "$out/ui.xml" | sed 's/ text=//' | grep -v '""' | tr '\n' '|' | cut -c1-900; echo; }
 shows(){ dump; grep -q "$1" "$out/ui.xml"; }
 scrolldown(){ adb shell input swipe 500 1600 500 400 300; sleep 1; }
 adb logcat -c
@@ -26,18 +37,18 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 15
 fail=0
 [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || { echo "::error::App is not running after launch"; fail=1; }
-for page in People Memories Settings Record; do tap "$page" || echo "::warning::Could not find the $page tab"; sleep 1; done
+for page in people memories settings record; do tab $page; done
 adb exec-out screencap -p > "$out/release-first-run.png"
 # Download each pack from (local) Google Play, as a user would from Settings.
 for pack in English Hindi; do
-  tap Settings; found=0
+  tab settings; found=0
   for i in 1 2 3 4 5 6; do if tap "Get $pack accuracy pack"; then found=1; break; fi; scrolldown; done
-  if [ $found = 0 ]; then echo "::error::No 'Get $pack accuracy pack' button in Settings"; fail=1; continue; fi
+  if [ $found = 0 ]; then echo "::error::No 'Get $pack accuracy pack' button in Settings. Screen: $(texts)"; fail=1; continue; fi
   tap "Download" || { echo "::error::No Download button for the $pack pack"; fail=1; continue; }
   ok=0; for i in $(seq 1 45); do sleep 2; if ! shows "Download"; then ok=1; break; fi; done
   adb exec-out screencap -p > "$out/pack-$pack.png"
   if [ $ok = 1 ]; then echo "$pack pack: downloaded and installed"; else dump; echo "::error::$pack pack did not finish: $(grep -o 'text="[^"]*"' "$out/ui.xml" | tr '\n' ' ' | cut -c1-400)"; fail=1; adb shell input keyevent BACK; fi
-  tap Record; tap Settings
+  tab record; tab settings
   for i in 1 2 3 4 5 6; do if shows "Get $pack accuracy pack"; then echo "::error::$pack pack still shows as missing"; fail=1; break; fi; scrolldown; done
 done
 adb logcat -d > "$out/logcat.txt"
