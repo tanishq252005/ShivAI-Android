@@ -56,7 +56,9 @@ final class PlayPacks {
     }
     /** Large downloads on mobile data need the person's yes in Play's own dialog. */
     static void confirm(Activity a){
-        try{manager(a).showConfirmationDialog(a);}catch(RuntimeException | LinkageError ignored){}
+        // Called by name: the other overload's androidx type is not part of this app.
+        try{AssetPackManager m=manager(a);m.getClass().getMethod("showConfirmationDialog",Activity.class).invoke(m,a);}
+        catch(ReflectiveOperationException | RuntimeException | LinkageError ignored){}
     }
     static int percent(AssetPackState s){
         long total=s.totalBytesToDownload();return total<=0?0:(int)Math.min(100,100*s.bytesDownloaded()/total);
