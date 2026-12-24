@@ -86,6 +86,10 @@ dependencies {
     // App Check: only the genuine app can call the ShivAi server.
     implementation platform('com.google.firebase:firebase-bom:35.0.0')
     implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+    // Events: accounts, live seating and host actions.
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
+    implementation 'com.google.firebase:firebase-functions'
     debugImplementation 'com.google.firebase:firebase-appcheck-debug'
 }
 

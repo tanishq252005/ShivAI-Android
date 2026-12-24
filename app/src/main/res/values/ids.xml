@@ -6,6 +6,7 @@
     <item name="nav_people" type="id"/>
     <item name="nav_memories" type="id"/>
     <item name="nav_settings" type="id"/>
+    <item name="nav_events" type="id"/>
     <item name="people_register" type="id"/>
     <item name="people_import" type="id"/>
     <item name="memory_search" type="id"/>

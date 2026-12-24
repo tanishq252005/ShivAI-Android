@@ -1,6 +1,7 @@
 # ShivAi server: setup (about 30 minutes, once)
 
-The server does two things:
+The server does three things:
+- **Events:** accounts, events with tables, timed table shuffles and each person's next table.
 - **Who's who:** finds people's roles, such as founder or investor, through Gemini. The Gemini key lives only here, never in the app.
 - **Send by code:** passes a meeting from one phone to another. The meeting is locked on the phone first, and the key is part of the code the people share, so the server cannot read it. Files are deleted after 24 hours.
 
@@ -21,6 +22,14 @@ Then note three values from the app's settings card: **App ID** (`1:…:android:
    It needs the **SHA-256 certificate fingerprint** from Play Console > your app > Test and release > App integrity > App signing key certificate. Add the upload key certificate too.
 2. To test with the GitHub test APK: open it once, look in Logcat for `DebugAppCheckProvider` and its debug token, then add that token under App Check > Apps > ⋮ > Manage debug tokens. Remove it later.
 3. Once the app works: App Check > APIs > Cloud Storage and Firestore > **Enforce**. The functions check App Check themselves.
+
+## 3b. Sign-in and admins (for events)
+1. Build > **Authentication** > Get started > Sign-in method > **Email/Password** > Enable.
+2. Make yourself (and any other organisers) an **admin**:
+   - Sign up in the app first (Events tab > Create account).
+   - In Authentication > Users, copy your **User UID**.
+   - In Firestore > Start collection, name it `admins`. Use your UID as the document ID, and add one field `role` = `admin`.
+   Only admins see "Create an event" and the host controls. Remove the document to remove admin rights.
 
 ## 4. Deploy (on your computer)
 ```

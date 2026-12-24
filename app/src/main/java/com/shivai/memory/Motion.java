@@ -38,10 +38,9 @@ final class Motion {
     }
     /** The chosen tab pops in. */
     static void tab(ViewGroup nav,String page){
-        String[] pages={"record","people","memories","settings"};
-        for(int i=0;i<pages.length&&i<nav.getChildCount();i++){
-            if(!pages[i].equals(page))continue;
-            View t=nav.getChildAt(i);t.setScaleX(.9f);t.setScaleY(.9f);
+        for(int i=0;i<nav.getChildCount();i++){
+            View t=nav.getChildAt(i);if(!page.equals(t.getTag()))continue;
+            t.setScaleX(.9f);t.setScaleY(.9f);
             t.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(2f)).start();
         }
     }

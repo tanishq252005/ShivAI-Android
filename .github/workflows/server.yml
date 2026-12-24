@@ -19,4 +19,4 @@ jobs:
         env:
           GCLOUD_PROJECT: demo
           FIREBASE_CONFIG: '{"projectId":"demo","storageBucket":"demo.appspot.com"}'
-        run: node -e "const f=require('./index.js');for(const n of ['roles','meetings','cleanup'])if(!f[n])throw new Error(n);console.log('SERVER_LOADS')"
+        run: node -e "const f=require('./index.js');for(const n of ['roles','meetings','cleanup','createEvent','startEvent','reshuffleEvent','endEvent'])if(!f[n])throw new Error(n);console.log('SERVER_LOADS')"

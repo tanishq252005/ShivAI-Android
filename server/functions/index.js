@@ -5,7 +5,7 @@
 // Every call must carry a valid Firebase App Check token (the real app from Google Play).
 "use strict";
 
-const { onRequest } = require("firebase-functions/v2/https");
+const { onRequest, onCall } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
@@ -15,6 +15,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("crypto");
 const roles = require("./roles");
 const meetings = require("./meetings");
+const events = require("./events");
 
 initializeApp();
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
@@ -89,3 +90,10 @@ exports.cleanup = onSchedule({ region: "asia-south1", schedule: "every 60 minute
   const cutoff = Date.now() - meetings.HOURS * 3600e3;
   await Promise.all(files.filter((f) => new Date(f.metadata.timeCreated).getTime() < cutoff).map((f) => f.delete({ ignoreNotFound: true })));
 });
+
+// Events (signed-in users; only admins may create and seat).
+const CALL = { region: "asia-south1", enforceAppCheck: true, maxInstances: 10 };
+exports.createEvent = onCall(CALL, (req) => events.create(req));
+exports.startEvent = onCall(CALL, (req) => events.seat(req.data && req.data.eventId, req.auth, { restart: true }));
+exports.reshuffleEvent = onCall(CALL, (req) => events.seat(req.data && req.data.eventId, req.auth, { restart: false }));
+exports.endEvent = onCall(CALL, (req) => events.end(req.data && req.data.eventId, req.auth));

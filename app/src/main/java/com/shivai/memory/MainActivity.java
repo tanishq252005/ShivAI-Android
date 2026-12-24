@@ -20,11 +20,11 @@ import java.util.regex.*;
 import java.io.File;
 
 public class MainActivity extends Activity {
-    private static final int BG=0xff050507, CARD=0xff101219, BORDER=0xff272d40, WHITE=0xffecebf3, MUTED=0xffb4bdd0, BLUE=0xff87afff;
+    static final int BG=0xff050507, CARD=0xff101219, BORDER=0xff272d40, WHITE=0xffecebf3, MUTED=0xffb4bdd0, BLUE=0xff87afff;
     private Constellation sky;
     private Typeface editorial;
     private boolean onlineTools;
-    private final ExecutorService executor=Executors.newSingleThreadExecutor();
+    final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final ExecutorService cloudExecutor=Executors.newSingleThreadExecutor();
     private boolean cloudBusy=false;
     private long cloudMemory=0;
@@ -33,11 +33,11 @@ public class MainActivity extends Activity {
     private GrokLiveTest grokTest;
     private GroqChunkTest groqTest;
     private boolean comparisonRunning(){return grokTest!=null||groqTest!=null;}
-    private Store store;
+    Store store;
     private NoteEngine notes;
     private boolean transcriptMode=false;
     private final Set<String> liveNoteKeys=new HashSet<>();
-    private LinearLayout root, body, nav, output;
+    LinearLayout root, body, nav, output;
     private TextView title, status, partial, elapsed, liveTranscript;
     private ScrollView liveScroll;
     private PendingRefinement pending;
@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private Button recordButton;
     private String lang=Models.EN, page="record";
     private volatile boolean running=false, busy=false;
-    private volatile boolean destroyed=false,interruptedByPause=false;
+    volatile boolean destroyed=false,interruptedByPause=false;
     private String speechMode=TranscriptPolicy.BALANCED;
     private String enrollName;
     private boolean matchEnabled;
@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
     }
     private void render(){
         if(breathing!=null){breathing.cancel();breathing=null;}
+        if(events!=null)events.stop();
         viewingMemory=false;root=column();boolean recorder="record".equals(page);root.setBackgroundColor(recorder?Color.TRANSPARENT:BG);
         LinearLayout top=row();top.setPadding(dp(20),dp(12),dp(20),dp(12));
         TextView brand=text("ShivAi",23,WHITE,true);
@@ -109,8 +110,11 @@ public class MainActivity extends Activity {
         View divider=new View(this);divider.setBackgroundColor(BORDER);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setPadding(dp(20),dp(20),dp(20),dp(24));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=row();nav.setPadding(dp(10),dp(8),dp(10),dp(10));nav.setBackgroundColor(recorder?0xe0101219:CARD);
-        String[] labels={"Record","People","Memories","Settings"},pages={"record","people","memories","settings"};int[] navIds={R.id.nav_record,R.id.nav_people,R.id.nav_memories,R.id.nav_settings};
-        for(int i=0;i<labels.length;i++){final String key=pages[i];Button b=button(labels[i],false,()->go(key));b.setId(navIds[i]);b.setTextSize(12);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setTextColor(page.equals(key)?BLUE:MUTED);b.setBackground(shape(page.equals(key)?0xff182744:CARD,0,24));nav.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
+        boolean withEvents=Server.configured();
+        String[] labels=withEvents?new String[]{"Record","People","Memories","Events","Settings"}:new String[]{"Record","People","Memories","Settings"};
+        String[] pages=withEvents?new String[]{"record","people","memories","events","settings"}:new String[]{"record","people","memories","settings"};
+        int[] navIds=withEvents?new int[]{R.id.nav_record,R.id.nav_people,R.id.nav_memories,R.id.nav_events,R.id.nav_settings}:new int[]{R.id.nav_record,R.id.nav_people,R.id.nav_memories,R.id.nav_settings};
+        for(int i=0;i<labels.length;i++){final String key=pages[i];Button b=button(labels[i],false,()->go(key));b.setId(navIds[i]);b.setTag(key);b.setTextSize(12);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setTextColor(page.equals(key)?BLUE:MUTED);b.setBackground(shape(page.equals(key)?0xff182744:CARD,0,24));nav.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
         root.addView(nav);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
@@ -124,10 +128,11 @@ public class MainActivity extends Activity {
             setContentView(stage);
         }else{sky=null;setContentView(root);}
         Motion.tab(nav,page);
-        switch(page){case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
+        switch(page){case "events":if(events==null)events=new EventsScreen(this);events.render();break;case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
         Motion.enter(body);
         if(busy&&"record".equals(page)&&!refining)pulse(true);
     }
+    EventsScreen events;
     /** The record button breathes while recording. */
     private android.animation.Animator breathing;
     void pulse(boolean on){if(breathing!=null){breathing.cancel();breathing=null;}if(recordButton!=null){recordButton.setScaleX(1);recordButton.setScaleY(1);}if(on&&recordButton!=null)breathing=Motion.breathe(recordButton);}
@@ -135,6 +140,8 @@ public class MainActivity extends Activity {
         // Keep the primary action reachable even at 320dp wide and with enlarged text.
         android.content.res.Configuration cfg=getResources().getConfiguration();
         boolean compact=cfg.screenWidthDp<360||cfg.screenHeightDp<720||cfg.fontScale>1.2f;
+        metNow=column();body.addView(metNow);
+        synchronized(seenBefore){for(String[] card:seenBefore)addMetCard(card);}
         TextView first=text("Be here.",compact?26:34,WHITE,false);
         first.setGravity(Gravity.CENTER);body.addView(first);
         TextView second=text("Remember later.",compact?29:40,BLUE,false);
@@ -231,6 +238,16 @@ public class MainActivity extends Activity {
         header("People","Register a real voice sample with the person's explicit permission. Older Vosk voice samples need to be re-registered for CAM++.");
         Button register=button("Register a voice",true,this::enrollDialog);register.setId(R.id.people_register);addButton(body,register);
         Button share=button("Import shared voice profile",false,this::chooseProfile);share.setId(R.id.people_import);addButton(body,share);
+        List<Store.Encounter> met=store.encounters("");
+        if(!met.isEmpty()){
+            LinearLayout p=panel();p.addView(text("People you met",19,WHITE,true));
+            EditText find=new EditText(this);find.setHint("Search a name");find.setSingleLine();find.setTextColor(WHITE);find.setHintTextColor(MUTED);p.addView(find);
+            LinearLayout list=column();p.addView(list);metRows(list,met.subList(0,Math.min(met.size(),20)),false);
+            find.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence x,int a,int b,int c){}public void onTextChanged(CharSequence x,int a,int b,int c){}
+                public void afterTextChanged(android.text.Editable e){list.removeAllViews();List<Store.Encounter> r=store.encounters(e.toString());if(r.isEmpty())list.addView(text("No one by that name.",14,MUTED,false));else metRows(list,r.subList(0,Math.min(r.size(),30)),false);}
+            });
+        }
         List<Store.Person> persons=store.people();
         if(persons.isEmpty()){LinearLayout p=panel();p.addView(text("No voices registered",18,WHITE,true));space(p,6);p.addView(text("Record a quiet, single-speaker sample. Future matches will be shown for review.",14,MUTED,false));}
         for(Store.Person person:persons){LinearLayout p=panel();p.addView(text(person.name,20,WHITE,true));p.addView(text("Profile #"+person.id+("shared".equals(person.source)?" · shared, unverified":""),12,MUTED,false));p.addView(text(person.samples.isEmpty()?"Re-register this voice for CAM++":person.samples.size()+" CAM++ voice sample"+(person.samples.size()==1?"":"s")+" stored on this phone"+(person.samples.size()<2?" · Add more clear samples for reliable suggestions.":""),14,MUTED,false));if(!"shared".equals(person.source)&&!person.samples.isEmpty()){boolean me=person.id==ownerId();if(me)p.addView(text("This is you · used when combining phones",14,BLUE,true));addButton(p,button(me?"This is not me":"This is me",false,()->{getPreferences(MODE_PRIVATE).edit().putLong("ownerProfile",me?0:person.id).apply();render();}));}addButton(p,button("Add another sample",true,()->enrollDialog(person)));if(!person.samples.isEmpty()&&!"shared".equals(person.source))addButton(p,button("Share encrypted profile",false,()->exportProfile(person)));addButton(p,button("Delete voice profile",false,()->new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;if(person.id==ownerId())getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();store.deletePerson(person.id);render();}).show()));}
@@ -761,7 +778,8 @@ public class MainActivity extends Activity {
                 if(Build.VERSION.SDK_INT>=29)try{monitor=new MicMonitor(mic,silent->runOnUiThread(()->{if(!destroyed&&busy&&running)status.setText(silent?"Microphone in use by another app":"Recording");}));}
                 catch(RuntimeException e){android.util.Log.w("ShivAi","Microphone monitoring unavailable");}
                 final boolean voiceReady=voice.speakerReady();final boolean vadReady=voice.vadReady();
-                runOnUiThread(()->{if(destroyed||!running)return;sky.scatter(true);status.setText("Recording");partial.setText(useSpk&&!voiceReady?"Listening • speaker names unavailable":"Listening");recordButton.setText("Stop recording");pulse(true);});
+                recordingSince=System.currentTimeMillis();noticed.clear();seenBefore.clear();
+                runOnUiThread(()->{if(destroyed||!running)return;if(metNow!=null)metNow.removeAllViews();sky.scatter(true);status.setText("Recording");partial.setText(useSpk&&!voiceReady?"Listening • speaker names unavailable":"Listening");recordButton.setText("Stop recording");pulse(true);});
                 pump=new MicPump(mic);long previous=0,lastPreview=0,bytesCaptured=0,passageBytes=0;
                 while(true){
                     if(!running)pump.stopInput();
@@ -882,6 +900,7 @@ public class MainActivity extends Activity {
             }
             cache.lines=identifyLines(statements,people,match);
             cache.text=current;
+            for(Store.Line l:cache.lines){String who=l.hasCandidate()?l.candidate:"Unknown speaker".equals(l.name)?null:l.name;if(who!=null)noticePerson(who);}
         }
         LiveDraft draft=new LiveDraft();
         for(int i=Math.max(0,cache.lines.size()-12);i<cache.lines.size();i++){
@@ -889,6 +908,35 @@ public class MainActivity extends Activity {
             draft.append((line.hasCandidate()?line.displayName()+" (suggested): ":line.key!=null&&line.key.startsWith("unknown:")?line.displayName()+": ":"")+shown(line.text));
         }
         return draft.display(partialText);
+    }
+    /** People recognised in the current recording, and what is known of them from before. */
+    private final Set<String> noticed=Collections.synchronizedSet(new HashSet<>());
+    private final List<String[]> seenBefore=Collections.synchronizedList(new ArrayList<>());
+    private volatile long recordingSince;
+    private LinearLayout metNow;
+    /** Someone recognised now was met long ago: put their profile on top of the recorder. */
+    private void noticePerson(String name){
+        if(recordingSince==0||!noticed.add(name.toLowerCase(Locale.ROOT)))return;
+        String me=ownerName();if(me!=null&&me.equalsIgnoreCase(name))return;
+        List<Store.Encounter> met=store.metBefore(null,name,recordingSince);
+        List<long[]> talks=store.conversationsWith(name,recordingSince-60_000,1);
+        if(met.isEmpty()&&talks.isEmpty())return;
+        java.text.DateFormat f=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM);
+        String about="",where="";long memory=0;
+        if(!met.isEmpty()){Store.Encounter e=met.get(0);about=e.about();where="Met at "+e.where()+" · "+f.format(new Date(e.start));memory=store.memoryDuring(e.start,e.end);}
+        if(!talks.isEmpty()&&(memory==0||talks.get(0)[1]>(met.isEmpty()?0:met.get(0).start))){memory=talks.get(0)[0];where=(where.isEmpty()?"":where+"\n")+"Last talked "+f.format(new Date(talks.get(0)[1]));}
+        String[] card={name,about,where,String.valueOf(memory)};seenBefore.add(card);
+        runOnUiThread(()->{if(!destroyed&&metNow!=null&&"record".equals(page))addMetCard(card);});
+    }
+    private void addMetCard(String[] card){
+        LinearLayout c=column();c.setBackground(shape(0xff182744,BLUE,18));c.setPadding(dp(16),dp(14),dp(16),dp(14));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);metNow.addView(c,0,lp);
+        c.addView(text("You've met "+card[0]+" before",17,WHITE,true));
+        if(!card[1].isEmpty())c.addView(text(card[1],14,BLUE,true));
+        c.addView(text(card[2],13,MUTED,false));
+        long memory=Long.parseLong(card[3]);
+        if(memory>0)addButton(c,button("Open that conversation",false,()->{if(busy){toast("Stop the recording first.");return;}showMemory(memory);}));
+        c.setAlpha(0f);c.setTranslationY(-dp(12));c.animate().alpha(1f).translationY(0f).setDuration(320).start();
     }
     List<Store.Line> identifyLines(List<ConversationIdentity.Utterance> statements,List<Store.Person> people,boolean useSpk){
         List<ConversationIdentity.Reference> known=new ArrayList<>();
@@ -1013,7 +1061,7 @@ public class MainActivity extends Activity {
             });
         });
     }
-    void stop(){if(!busy)return;running=false;pulse(false);sky.scatter(false);status.setText("Finishing…");recordButton.setEnabled(false);}
+    void stop(){if(!busy)return;running=false;pulse(false);recordingSince=0;sky.scatter(false);status.setText("Finishing…");recordButton.setEnabled(false);}
     void finishCapture(String selected,String engine,List<Store.Line> lines,boolean completed,String problem,PendingRefinement next,long checkpoint){
         busy=false;running=false;
         if(problem!=null&&completed&&lines.isEmpty()&&problem.startsWith("A call"))problem="A call or another app was using the microphone, so no speech was heard. Nothing was saved.";
@@ -1098,7 +1146,21 @@ public class MainActivity extends Activity {
         addButton(body,button("Search",true,()->showMemoryList(query.getText().toString())));
         renderMemoryRows(body,store.memories(""));
     }
-    void showMemoryList(String q){render();body.removeAllViews();title(q.isEmpty()?"All conversations":"“"+q+"”");addButton(body,button("Back to memories",false,this::render));renderMemoryRows(body,store.memories(q));}
+    void showMemoryList(String q){render();body.removeAllViews();title(q.isEmpty()?"All conversations":"“"+q+"”");addButton(body,button("Back to memories",false,this::render));if(!q.trim().isEmpty())metRows(body,store.encounters(q),true);renderMemoryRows(body,store.memories(q));}
+    /** Each meeting: who, their role, the event and table, when, and the recording of that time. */
+    void metRows(LinearLayout parent,List<Store.Encounter> met,boolean ownPanel){
+        if(met.isEmpty())return;
+        LinearLayout box=ownPanel?panel():parent;
+        if(ownPanel)box.addView(text("Met at events",17,WHITE,true));
+        java.text.DateFormat f=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
+        for(Store.Encounter e:met){
+            space(box,10);box.addView(text(e.name,16,WHITE,true));
+            if(!e.about().isEmpty())box.addView(text(e.about(),14,BLUE,true));
+            box.addView(text(e.where()+" · "+f.format(new Date(e.start)),13,MUTED,false));
+            long memory=store.memoryDuring(e.start,e.end);
+            if(memory>0)addButton(box,button("Open the recording from then",false,()->showMemory(memory)));
+        }
+    }
     void renderMemoryRows(LinearLayout parent,List<Store.Memory> memories){
         if(memories.isEmpty()){LinearLayout c=panel();c.addView(text("No conversations found",16,MUTED,false));}
         for(Store.Memory m:memories){LinearLayout c=panel();c.addView(text(dateFormat.format(new Date(m.date)),17,WHITE,true));space(c,5);c.addView(text(("interrupted".equals(m.state)?"Recovered/interrupted • ":"")+m.count+" transcript segments • "+Models.label(m.language)+" • "+Store.engineLabel(m.engine),14,MUTED,false));addButton(c,button("Open conversation",false,()->{transcriptMode=false;showMemory(m.id);}));}
@@ -1358,6 +1420,6 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onPause(){super.onPause();if(busy&&(enrollName!=null||!RecordingService.active())){interruptedByPause=true;running=false;}if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();}
-    @Override protected void onDestroy(){destroyed=true;PlayPacks.stop(this,packListener);running=false;RecordingService.stop(this);holdProcessor(false);hideLock();if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";if(pendingExport!=null){Arrays.fill(pendingExport,(byte)0);pendingExport=null;}super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(events!=null)events.stop();PlayPacks.stop(this,packListener);running=false;RecordingService.stop(this);holdProcessor(false);hideLock();if(grokTest!=null)grokTest.cancel();if(groqTest!=null)groqTest.cancel();cancelRefine=true;discardPending();handler.removeCallbacksAndMessages(null);executor.shutdown();cloudExecutor.shutdownNow();cloudToken="";if(pendingExport!=null){Arrays.fill(pendingExport,(byte)0);pendingExport=null;}super.onDestroy();}
 }
 

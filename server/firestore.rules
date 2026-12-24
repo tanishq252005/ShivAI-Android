@@ -1,7 +1,43 @@
 rules_version = '2';
-// Only the server functions use Firestore (usage counters).
+// Events: anyone signed in who knows an event's code can join it. Seating is
+// written only by the server. Profiles are visible to signed-in users so
+// tablemates can see each other's name, role and organisation.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function joined(e) { return signedIn() && exists(/databases/$(database)/documents/events/$(e)/participants/$(request.auth.uid)); }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'role', 'organisation', 'about', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && (!('about' in request.resource.data) || request.resource.data.about.size() <= 500);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    match /admins/{uid} {
+      // Set in the Firebase console by the owner. Users may only see whether they are admin.
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /events/{e} {
+      allow get: if signedIn();
+      allow list: if isAdmin() && resource.data.createdBy == request.auth.uid;
+      allow write: if false;
+      match /participants/{uid} {
+        allow read: if joined(e) || isAdmin();
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && get(/databases/$(database)/documents/events/$(e)).data.status != 'ended'
+          && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /rounds/{r} {
+        allow read: if joined(e) || isAdmin();
+        allow write: if false;
+      }
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

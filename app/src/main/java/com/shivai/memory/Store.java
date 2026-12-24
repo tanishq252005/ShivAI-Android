@@ -36,7 +36,7 @@ final class Store extends SQLiteOpenHelper {
         long id,date; String language,engine,state="complete"; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,10);}
+    Store(Context c){super(c,"shivai.db",null,11);}
     // Overwrite deleted conversations and voice features instead of leaving
     // their bytes in unused database pages.
     @Override public void onConfigure(SQLiteDatabase db){
@@ -94,6 +94,7 @@ final class Store extends SQLiteOpenHelper {
         }finally{db.endTransaction();}
     }
     @Override public void onCreate(SQLiteDatabase db){
+        createEventTables(db);
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'local')");
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete', roles TEXT)");
         db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT, candidate_key TEXT, segment_index INTEGER NOT NULL DEFAULT -1, edited INTEGER NOT NULL DEFAULT 0, original_text TEXT, review_text TEXT, checked INTEGER NOT NULL DEFAULT -1, sound TEXT)");
@@ -129,6 +130,7 @@ final class Store extends SQLiteOpenHelper {
         }
         // Who's who from Gemini, stored as the server returned it.
         if(oldVersion<10)db.execSQL("ALTER TABLE memories ADD COLUMN roles TEXT");
+        if(oldVersion<11)createEventTables(db);
         if(oldVersion<7)db.execSQL("ALTER TABLE people ADD COLUMN source TEXT NOT NULL DEFAULT 'local'");
     }
     private static void createCampp(SQLiteDatabase db){db.execSQL("CREATE TABLE campp_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
@@ -251,6 +253,60 @@ final class Store extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext()){Memory m=new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4));m.state=c.getString(5);out.add(m);}}return out;
     }
     static String engineLabel(String engine){return "vosk".equals(engine)?"Live draft only":engine!=null&&engine.contains("mixed")?"Partly checked":"Checked on this phone";}
+    /** Events this phone joined, and who sat at its owner's table in each round. */
+    private static void createEventTables(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, title TEXT NOT NULL, venue TEXT, starts INTEGER, ends INTEGER)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS encounters(event_id TEXT NOT NULL, round INTEGER NOT NULL, table_no INTEGER NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, role TEXT, organisation TEXT, PRIMARY KEY(event_id, round, uid))");
+    }
+    static final class Event {final String id,title,venue;final long starts,ends;Event(String i,String t,String v,long s,long e){id=i;title=t;venue=v;starts=s;ends=e;}}
+    static final class Encounter {
+        String eventId,eventTitle,venue,uid,name,role,organisation;int round,table;long start,end;
+        String where(){return eventTitle+" · Table "+table+(venue==null||venue.isEmpty()?"":" · "+venue);}
+        String about(){return (role==null||role.isEmpty()?"":role)+(organisation==null||organisation.isEmpty()?"":(role==null||role.isEmpty()?"":", ")+organisation);}
+    }
+    synchronized void saveEvent(String id,String title,String venue,long starts,long ends){
+        ContentValues v=new ContentValues();v.put("id",id);v.put("title",title);v.put("venue",venue);v.put("starts",starts);v.put("ends",ends);
+        getWritableDatabase().insertWithOnConflict("events",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+    }
+    synchronized List<Event> events(){
+        List<Event> out=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,title,venue,starts,ends FROM events ORDER BY starts DESC",null)){while(c.moveToNext())out.add(new Event(c.getString(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4)));}
+        return out;
+    }
+    synchronized void forgetEvent(String id){SQLiteDatabase db=getWritableDatabase();db.delete("encounters","event_id=?",new String[]{id});db.delete("events","id=?",new String[]{id});}
+    synchronized void saveEncounter(String eventId,int round,int table,long start,long end,String uid,String name,String role,String organisation){
+        ContentValues v=new ContentValues();v.put("event_id",eventId);v.put("round",round);v.put("table_no",table);v.put("start",start);v.put("end",end);
+        v.put("uid",uid);v.put("name",name);v.put("role",role);v.put("organisation",organisation);
+        getWritableDatabase().insertWithOnConflict("encounters",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+    }
+    private static final String ENCOUNTER="SELECT x.event_id,COALESCE(e.title,'Event'),e.venue,x.round,x.table_no,x.start,x.end,x.uid,x.name,x.role,x.organisation FROM encounters x LEFT JOIN events e ON e.id=x.event_id ";
+    private List<Encounter> encounters(String where,String[] args){
+        List<Encounter> out=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery(ENCOUNTER+where+" ORDER BY x.start DESC LIMIT 500",args)){
+            while(c.moveToNext()){Encounter m=new Encounter();m.eventId=c.getString(0);m.eventTitle=c.getString(1);m.venue=c.getString(2);m.round=c.getInt(3);m.table=c.getInt(4);m.start=c.getLong(5);m.end=c.getLong(6);m.uid=c.getString(7);m.name=c.getString(8);m.role=c.getString(9);m.organisation=c.getString(10);out.add(m);}
+        }
+        return out;
+    }
+    /** Everyone met at events, most recent first; or only names containing the search. */
+    synchronized List<Encounter> encounters(String search){
+        if(search==null||search.trim().isEmpty())return encounters("",new String[0]);
+        return encounters("WHERE x.name LIKE ? ESCAPE '\\'",new String[]{"%"+search.trim().replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"});
+    }
+    /** Earlier meetings with this person, before the given time. */
+    synchronized List<Encounter> metBefore(String uid,String name,long before){
+        if(uid!=null)return encounters("WHERE x.uid=? AND x.end<=?",new String[]{uid,String.valueOf(before)});
+        return encounters("WHERE x.name=? AND x.end<=?",new String[]{name,String.valueOf(before)});
+    }
+    /** The conversation recorded on this phone while that round ran, if any. */
+    synchronized long memoryDuring(long start,long end){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id FROM memories WHERE date BETWEEN ? AND ? ORDER BY date LIMIT 1",new String[]{String.valueOf(start-5*60_000),String.valueOf(end)})){return c.moveToFirst()?c.getLong(0):0;}
+    }
+    /** Earlier conversations in which this name was a speaker, newest first. */
+    synchronized List<long[]> conversationsWith(String name,long before,int limit){
+        List<long[]> out=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT m.id,m.date FROM memories m WHERE m.date<? AND EXISTS(SELECT 1 FROM lines l WHERE l.memory_id=m.id AND l.name=? COLLATE NOCASE) ORDER BY m.date DESC LIMIT ?",new String[]{String.valueOf(before),name,String.valueOf(limit)})){while(c.moveToNext())out.add(new long[]{c.getLong(0),c.getLong(1)});}
+        return out;
+    }
     synchronized void saveRoles(long id,String json){ContentValues v=new ContentValues();v.put("roles",json);getWritableDatabase().update("memories",v,"id=?",new String[]{String.valueOf(id)});}
     synchronized String roles(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT roles FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):null;}}
     synchronized String memoryLanguage(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT language FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):Models.EN;}}
