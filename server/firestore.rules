@@ -65,7 +65,7 @@ service cloud.firestore {
       allow list, update: if false;
       match /parts/{p} {
         allow create: if signedIn() && p in ['0','1','2','3','4','5','6','7']
-          && get(/databases/$(database)/documents/drops/$(id)).data.owner == me()
+          && getAfter(/databases/$(database)/documents/drops/$(id)).data.owner == me()
           && request.resource.data.data is bytes && request.resource.data.data.size() <= 950000;
         allow get, delete: if signedIn();
         allow list, update: if false;
