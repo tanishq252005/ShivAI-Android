@@ -68,7 +68,8 @@ public class MainActivity extends Activity {
         onlineTools=checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_GRANTED;
         store=new Store(this);store.recoverInterrupted();
         try{notes=new NoteEngine(getAssets().open("notes-model.tsv"));}catch(Exception e){android.util.Log.e("ShivAi","Offline note model unavailable",e);}
-        lang=getPreferences(MODE_PRIVATE).getString("lang",Models.MIX);
+        // One automatic mode: each passage is recognised as Hindi, English or Hinglish by itself.
+        lang=Models.MIX;
         if(!Models.EN.equals(lang)&&!Models.HI.equals(lang))lang=Models.MIX;
         if(!Models.EN.equals(lang)&&!Models.available(this,Models.HI))lang=Models.EN;
         // Play build: English comes as a pack; start in Hinglish until it is installed.
@@ -148,9 +149,7 @@ public class MainActivity extends Activity {
         else {c.addView(logoSpace,new LinearLayout.LayoutParams(-1,dp(144)));c.addView(status);c.addView(elapsed);c.addView(partial);addButton(c,recordButton);}
         sky.setAnchor(logoSpace);
         LinearLayout options=row();space(body,10);body.addView(options);
-        Button language=button(Models.label(lang),false,()->{if(!busy)selectLanguage();});
         Button engine=button(TranscriptPolicy.FAST.equals(effectiveSpeechMode())?"Fast":TranscriptPolicy.ACCURATE.equals(effectiveSpeechMode())?"Accurate":"Balanced",false,()->{if(!busy)selectEngine();});
-        options.addView(language,new LinearLayout.LayoutParams(0,-2,1));options.addView(new View(this),new LinearLayout.LayoutParams(dp(8),1));
         options.addView(engine,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout preview=panel();preview.addView(text("Live draft",16,WHITE,true));space(preview,7);
         liveScroll=new ScrollView(this);liveTranscript=text("Your words will appear here.",15,MUTED,false);
@@ -183,7 +182,7 @@ public class MainActivity extends Activity {
         if(busy||refining){toast("Finish the current recording first.");return;}
         LinearLayout v=column();v.setPadding(dp(20),dp(10),dp(20),dp(4));
         v.addView(text(PlayPacks.ENGLISH.equals(pack)
-            ?"English needs the English accuracy pack. Google Play downloads it once (about 165 MB); after that English works offline. Wi-Fi is recommended."
+            ?"The English accuracy pack makes English speech more accurate. Google Play downloads it once (about 165 MB); after that it works offline. Wi-Fi is recommended."
             :"The Hindi accuracy pack makes Hindi transcripts more accurate and also improves Hinglish. Google Play downloads it once (about 130 MB); after that it works offline. Wi-Fi is recommended.",15,WHITE,false));
         TextView status=text("",14,MUTED,false);space(v,8);v.addView(status);
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(PlayPacks.label(pack)).setView(scrollDialog(v)).setPositiveButton("Download",null)
@@ -1248,11 +1247,11 @@ public class MainActivity extends Activity {
     }
     void settingsPage(){
         header("Settings","Privacy, language and device compatibility.");
-        LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("Words appear while you speak as a quick draft. Each passage is then checked by better models on this phone, usually within seconds. Hinglish follows people who switch between Hindi and English, writing English words in English. Choose Hindi when people speak mainly Hindi: it is more accurate there and writes everything in Hindi script. Choose English when nobody speaks Hindi. Accurate checks everything. Balanced checks names, numbers and unclear passages. Fast shows only the quick draft."+(SpeechTeam.lowMemory(this)?" This phone has little memory, so Hindi and Hinglish use one model and make more mistakes.":"")+"",14,MUTED,false));Button languageChoice=button("Select language",false,this::selectLanguage);languageChoice.setId(R.id.settings_language);addButton(c,languageChoice);addButton(c,button("Select speech engine",false,this::selectEngine));
+        LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("Words appear while you speak as a quick draft. Each passage is then checked by better models on this phone, usually within seconds. ShivAi recognises Hindi, English and Hinglish by itself, even when people switch in the middle of a sentence. Accurate checks everything. Balanced checks names, numbers and unclear passages. Fast shows only the quick draft."+(SpeechTeam.lowMemory(this)?" This phone has little memory, so Hindi and Hinglish use one model and make more mistakes.":"")+"",14,MUTED,false));Button languageChoice=button("Select language",false,this::selectLanguage);languageChoice.setId(R.id.settings_language);addButton(c,languageChoice);addButton(c,button("Select speech engine",false,this::selectEngine));
         LinearLayout packs=panel();packs.addView(text("Speech models on this phone",19,WHITE,true));space(packs,7);
         packs.addView(text("English: Parakeet TDT-CTC 110M by NVIDIA and Suno (CC BY 4.0). Hindi: IndicConformer by AI4Bharat (MIT). Hinglish: Shruti by Udgam Labs (Apache 2.0). Quick draft: Vosk (Apache 2.0). Voices: CAM++ by 3D-Speaker (Apache 2.0), trained on VoxCeleb (CC BY 4.0, University of Oxford). The first and second were converted for phones.",14,MUTED,false));
         if(!Models.available(this,Models.HI))addButton(packs,button("Install Hindi speech pack",false,this::requestHindiPack));
-        if(!PlayPacks.ready(this,PlayPacks.ENGLISH))addButton(packs,button("Get English accuracy pack",false,()->getPack(PlayPacks.ENGLISH,Models.EN,false)));
+        if(!PlayPacks.ready(this,PlayPacks.ENGLISH))addButton(packs,button("Get English accuracy pack",false,()->getPack(PlayPacks.ENGLISH,lang,true)));
         if(!PlayPacks.ready(this,PlayPacks.HINDI))addButton(packs,button("Get Hindi accuracy pack",false,()->getPack(PlayPacks.HINDI,lang,true)));
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));

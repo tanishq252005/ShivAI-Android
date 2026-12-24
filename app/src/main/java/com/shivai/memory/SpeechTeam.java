@@ -97,6 +97,7 @@ final class SpeechTeam implements AutoCloseable {
                 String e=run(english(),pcm);
                 if(!SoundKey.words(e).isEmpty()&&!MixedText.looped(e))return result(e,null);
             }
+            if(!light&&hindi!=null&&MixedText.pureHindi(m,h))return result(h,m);
             return result(MixedText.combine(m,h,light||hindi==null),h.isEmpty()?null:m);
         }finally{Arrays.fill(padded,0f);if(pcm!=null)Arrays.fill(pcm,0f);}
     }

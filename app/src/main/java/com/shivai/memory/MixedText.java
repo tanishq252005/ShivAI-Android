@@ -36,17 +36,32 @@ final class MixedText {
     }
     /** Remembers whether the last sentences were English, because one unclear
      * sentence in the middle of an English talk is most likely English too. */
+    /** Decides, passage by passage, whether people are speaking English. It also
+     * learns the conversation: once several full passages are clearly English and
+     * none Hindi, it is an English conversation and stays English until someone
+     * clearly speaks Hindi. */
     static final class Language {
-        private int run,last=-2;
+        private int run,last=-2,englishPassages,hindiPassages;
+        boolean englishConversation(){return englishPassages>=3&&hindiPassages==0;}
         boolean english(String mixed,String hindi,int position){
             if(position!=last+1)run=0;last=position;
             List<String> words=SoundKey.words(looped(mixed)?"":mixed);double share=englishShare(looped(mixed)?"":mixed);
             boolean clear=!words.isEmpty()&&share>=ENGLISH_SHARE&&!NOISE.contains(join(words));
+            boolean clearlyHindi=words.size()>=3&&share<.2;
+            if(words.size()>=4){if(clear)englishPassages++;if(clearlyHindi)hindiPassages++;}
             // A short remark inside a long English stretch is English too: "Goodbye, my love."
             boolean use=clear||run>=2&&words.size()>=2&&share>=.2||run>=3&&words.size()<=4||words.isEmpty()&&SoundKey.words(hindi).isEmpty();
             if(words.size()>=3)run=clear?run+1:0;
-            return use;
+            return use||englishConversation()&&!clearlyHindi;
         }
+    }
+    /** Plain Hindi: the Hinglish model wrote no English word at all. The Hindi
+     * model alone is the most accurate on such passages. */
+    static boolean pureHindi(String mixed,String hindi){
+        List<String> w=SoundKey.words(looped(mixed)?"":mixed);
+        if(w.size()<3||SoundKey.words(hindi).isEmpty()||looped(hindi))return false;
+        for(String x:w)if(latin(x))return false;
+        return true;
     }
     static String combine(String mixed,String hindi){return combine(mixed,hindi,false);}
     /** @param alone the Hindi model is not available on this phone */
