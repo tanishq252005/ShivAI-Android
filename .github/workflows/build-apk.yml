@@ -213,6 +213,58 @@ jobs:
           path: build/qa/
           if-no-files-found: warn
 
+  online-qa:
+    # Login, verification, admins, events, seating, tables, Send by code and the
+    # security rules, through the app's code against the Firebase emulators.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ShivAi-Android-v1.0.0${{ inputs.compact_apk && '-compact' || '' }}-x86_64-qa-apk
+          path: app/build/outputs/apk/debug
+      - uses: actions/download-artifact@v4
+        with:
+          name: ShivAi-Android-instrumented-tests
+          path: app/build/outputs/apk/androidTest/debug
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Start Firebase Auth and Firestore emulators with the real security rules
+        working-directory: server
+        run: |
+          npm install -g firebase-tools@14 --silent
+          nohup firebase emulators:start --only auth,firestore --project shivai-5a2d9 > ../emulators.log 2>&1 &
+          for i in $(seq 1 60); do if curl -s localhost:8080 > /dev/null && curl -s localhost:9099 > /dev/null; then echo "emulators up"; break; fi; sleep 2; done
+          tail -5 ../emulators.log
+      - name: Free disk
+        run: if [ -d "$ANDROID_HOME/ndk" ]; then sudo rm -rf "$ANDROID_HOME/ndk"; fi
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Online flow on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          ram-size: 4096M
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: bash tools/check-online.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShivAi-Android-online-QA
+          path: |
+            build/online-qa/
+            emulators.log
+          if-no-files-found: warn
+
   accuracy-targets:
     # Green only when speech accuracy meets every release target. The app itself
     # is tested by android-qa; this job never lowers or hides a target.
