@@ -1,41 +1,74 @@
 rules_version = '2';
-// Events: anyone signed in who knows an event's code can join it. Seating is
-// written only by the server. Profiles are visible to signed-in users so
-// tablemates can see each other's name, role and organisation.
+// ShivAi on Firebase's free plan: the app writes directly, and these rules decide
+// who may do what. Admins are listed in /admins (set in the Firebase console).
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
-    function joined(e) { return signedIn() && exists(/databases/$(database)/documents/events/$(e)/participants/$(request.auth.uid)); }
+    function me() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+    function joined(e) { return signedIn() && exists(/databases/$(database)/documents/events/$(e)/participants/$(me())); }
+    function host(e) { return isAdmin() && get(/databases/$(database)/documents/events/$(e)).data.createdBy == me(); }
+    function inRange(v, lo, hi) { return v is int && v >= lo && v <= hi; }
 
+    // Profiles that tablemates see.
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create, update: if signedIn() && me() == uid
         && request.resource.data.keys().hasOnly(['name', 'role', 'organisation', 'about', 'updatedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && (!('role' in request.resource.data) || request.resource.data.role.size() <= 60)
+        && (!('organisation' in request.resource.data) || request.resource.data.organisation.size() <= 80)
         && (!('about' in request.resource.data) || request.resource.data.about.size() <= 500);
-      allow delete: if signedIn() && request.auth.uid == uid;
+      allow delete: if signedIn() && me() == uid;
     }
     match /admins/{uid} {
-      // Set in the Firebase console by the owner. Users may only see whether they are admin.
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && me() == uid;
       allow write: if false;
     }
+
     match /events/{e} {
       allow get: if signedIn();
-      allow list: if isAdmin() && resource.data.createdBy == request.auth.uid;
-      allow write: if false;
+      allow list: if isAdmin() && resource.data.createdBy == me();
+      allow create: if isAdmin() && e.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && request.resource.data.createdBy == me() && request.resource.data.status == 'draft'
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && inRange(request.resource.data.tables, 1, 500) && inRange(request.resource.data.perTable, 2, 50)
+        && inRange(request.resource.data.totalMinutes, 5, 1440) && inRange(request.resource.data.roundMinutes, 2, 1440)
+        && request.resource.data.roundMinutes <= request.resource.data.totalMinutes;
+      // The host may only change the event's state, never its owner or settings.
+      allow update: if isAdmin() && resource.data.createdBy == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startsAt', 'endsAt', 'rounds', 'seated', 'endedAt'])
+        && request.resource.data.status in ['live', 'ended'];
+      allow delete: if false;
+
       match /participants/{uid} {
-        allow read: if joined(e) || isAdmin();
-        allow create, update: if signedIn() && request.auth.uid == uid
+        allow read: if joined(e) || host(e);
+        allow create, update: if signedIn() && me() == uid
           && get(/databases/$(database)/documents/events/$(e)).data.status != 'ended'
           && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
           && request.resource.data.name is string && request.resource.data.name.size() <= 80;
-        allow delete: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && me() == uid;
       }
       match /rounds/{r} {
-        allow read: if joined(e) || isAdmin();
-        allow write: if false;
+        allow read: if joined(e) || host(e);
+        allow write: if host(e);
+      }
+    }
+
+    // Send by code: end-to-end encrypted meeting files. Anyone signed in who has
+    // the 16-character code may fetch and delete one; nobody can list them.
+    match /drops/{id} {
+      allow create: if signedIn() && id.matches('^[a-km-np-z2-9]{16}$')
+        && request.resource.data.owner == me() && inRange(request.resource.data.parts, 1, 8)
+        && request.resource.data.created is int;
+      allow get, delete: if signedIn();
+      allow list, update: if false;
+      match /parts/{p} {
+        allow create: if signedIn() && p in ['0','1','2','3','4','5','6','7']
+          && get(/databases/$(database)/documents/drops/$(id)).data.owner == me()
+          && request.resource.data.data is bytes && request.resource.data.data.size() <= 950000;
+        allow get, delete: if signedIn();
+        allow list, update: if false;
       }
     }
     match /{document=**} { allow read, write: if false; }

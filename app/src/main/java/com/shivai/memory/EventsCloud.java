@@ -9,8 +9,6 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
-import com.google.firebase.functions.FirebaseFunctions;
-import com.google.firebase.functions.FirebaseFunctionsException;
 import java.util.*;
 
 /** Accounts, profiles and events on the ShivAi Firebase project. Callbacks run
@@ -24,7 +22,7 @@ final class EventsCloud {
     static String uid(){FirebaseUser u=user();return u==null?null:u.getUid();}
     private static FirebaseFirestore db(){return FirebaseFirestore.getInstance();}
     private static String reason(Exception e,String fallback){
-        if(e instanceof FirebaseFunctionsException&&e.getMessage()!=null)return e.getMessage();
+        if(e!=null&&e.getMessage()!=null&&e.getMessage().contains("PERMISSION_DENIED"))return fallback;
         String m=e==null?null:e.getMessage();
         if(m!=null&&m.contains("password is invalid")||m!=null&&m.contains("INVALID_LOGIN_CREDENTIALS")||m!=null&&m.contains("credential is incorrect"))return "Wrong email or password.";
         if(m!=null&&m.contains("no user record"))return "No account with this email. Create one first.";
@@ -111,13 +109,54 @@ final class EventsCloud {
             if(q==null)return;Map<String,String> out=new TreeMap<>();for(QueryDocumentSnapshot d:q)out.put(d.getId(),val(d,"name"));ok.ok(out);
         });
     }
-    private static <T> void call(String name,Map<String,Object> data,Done<Map<?,?>> ok,Failed no){
-        FirebaseFunctions.getInstance("asia-south1").getHttpsCallable(name).call(data)
-            .addOnSuccessListener(r->ok.ok(r.getData() instanceof Map?(Map<?,?>)r.getData():new HashMap<>()))
-            .addOnFailureListener(e->no.failed(reason(e,"The server did not answer. Try again.")));
+    // Host actions run on the admin's phone; the security rules allow them only for admins.
+    static void create(Map<String,Object> form,Done<String> ok,Failed no){
+        String me=uid();if(me==null){no.failed("Sign in first.");return;}
+        Map<String,Object> e=new HashMap<>();
+        String title=clip(String.valueOf(form.get("title")),80),venue=clip(String.valueOf(form.get("venue")),120);
+        int tables=(Integer)form.get("tables"),per=(Integer)form.get("perTable"),total=(Integer)form.get("totalMinutes"),round=(Integer)form.get("roundMinutes");
+        boolean shuffle=Boolean.TRUE.equals(form.get("shuffle"));if(!shuffle)round=total;
+        if(title.isEmpty()){no.failed("Give the event a name.");return;}
+        if(tables<1||tables>500){no.failed("Tables: 1 to 500.");return;}
+        if(per<2||per>50){no.failed("People per table: 2 to 50.");return;}
+        try{Seating.schedule(0,total,round,shuffle);}catch(Seating.Problem x){no.failed(x.getMessage());return;}
+        e.put("title",title);e.put("venue",venue);e.put("tables",tables);e.put("perTable",per);e.put("totalMinutes",total);e.put("roundMinutes",round);
+        e.put("shuffle",shuffle);e.put("status","draft");e.put("createdBy",me);e.put("createdAt",FieldValue.serverTimestamp());
+        String id=Seating.code(new java.security.SecureRandom());
+        run(db().document("events/"+id).set(e),x->ok.ok(id),no,"Only admins can create events.");
     }
-    static void create(Map<String,Object> settings,Done<String> ok,Failed no){call("createEvent",settings,r->ok.ok(String.valueOf(r.get("id"))),no);}
-    static void start(String id,Done<Map<?,?>> ok,Failed no){call("startEvent",Collections.singletonMap("eventId",id),ok,no);}
-    static void reshuffle(String id,Done<Map<?,?>> ok,Failed no){call("reshuffleEvent",Collections.singletonMap("eventId",id),ok,no);}
-    static void end(String id,Done<Map<?,?>> ok,Failed no){call("endEvent",Collections.singletonMap("eventId",id),ok,no);}
+    /** Seats everyone. restart: from now; otherwise keeps rounds that have started. */
+    static void seat(String id,boolean restart,Done<String> ok,Failed no){
+        com.google.firebase.firestore.DocumentReference ref=db().document("events/"+id);
+        ref.get().addOnSuccessListener(s->{
+            if(!s.exists()){no.failed("No such event.");return;}
+            EventInfo e=event(s);
+            ref.collection("participants").get().addOnSuccessListener(ps->{
+                List<String> people=new ArrayList<>();for(QueryDocumentSnapshot d:ps)people.add(d.getId());Collections.sort(people);
+                ref.collection("rounds").get().addOnSuccessListener(rs->{
+                    List<EventPlan.Round> old=new ArrayList<>();
+                    for(QueryDocumentSnapshot d:rs){Map<String,Integer> seats=new HashMap<>();Object raw=d.get("seats");if(raw instanceof Map)for(Map.Entry<?,?> x:((Map<?,?>)raw).entrySet())if(x.getValue() instanceof Number)seats.put(String.valueOf(x.getKey()),((Number)x.getValue()).intValue());old.add(new EventPlan.Round((int)num(d,"n"),num(d,"start"),num(d,"end"),seats));}
+                    Collections.sort(old,(a,b)->Integer.compare(a.n,b.n));
+                    long now=System.currentTimeMillis();List<long[]> times=new ArrayList<>();List<Map<String,Integer>> history=new ArrayList<>();
+                    try{
+                        if(restart||!"live".equals(e.status)||old.isEmpty())times=Seating.schedule(now+60_000,(int)e.totalMinutes,(int)e.roundMinutes,e.shuffle);
+                        else{for(EventPlan.Round r:old){times.add(new long[]{r.start,r.end});if(r.start<=now)history.add(r.seats);}}
+                        List<Map<String,Integer>> plans=Seating.plan(people,(int)e.tables,(int)e.perTable,times.size(),now,history);
+                        com.google.firebase.firestore.WriteBatch b=db().batch();
+                        for(EventPlan.Round r:old)if(r.n>=history.size())b.delete(ref.collection("rounds").document(String.valueOf(r.n)));
+                        for(int n=history.size();n<plans.size();n++){Map<String,Object> m=new HashMap<>();m.put("n",n);m.put("start",times.get(n)[0]);m.put("end",times.get(n)[1]);m.put("seats",new HashMap<String,Object>(plans.get(n)));b.set(ref.collection("rounds").document(String.valueOf(n)),m);}
+                        Map<String,Object> u=new HashMap<>();u.put("status","live");u.put("startsAt",times.get(0)[0]);u.put("endsAt",times.get(times.size()-1)[1]);u.put("rounds",times.size());u.put("seated",people.size());
+                        b.update(ref,u);
+                        int repeats=Seating.repeats(plans);
+                        final int rounds=times.size(),seated=people.size();
+                        run(b.commit(),x->ok.ok("Seated "+seated+" people in "+rounds+(rounds==1?" round.":" rounds.")+(repeats==0?" Everyone meets someone new each round.":"")),no,"Only this event's admin can seat people.");
+                    }catch(Seating.Problem x){no.failed(x.getMessage());}
+                }).addOnFailureListener(x->no.failed(reason(x,"Could not read the rounds.")));
+            }).addOnFailureListener(x->no.failed(reason(x,"Could not read who joined.")));
+        }).addOnFailureListener(x->no.failed(reason(x,"Could not find the event.")));
+    }
+    static void end(String id,Done<Void> ok,Failed no){
+        Map<String,Object> u=new HashMap<>();u.put("status","ended");u.put("endedAt",System.currentTimeMillis());
+        run(db().document("events/"+id).update(u),ok,no,"Only this event's admin can end it.");
+    }
 }

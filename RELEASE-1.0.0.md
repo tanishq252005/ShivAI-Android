@@ -48,7 +48,12 @@ From Google Play on a typical phone (arm64): about 163 MB at install (app 41 MB 
 
 ## 5. App content answers
 - **Data safety (without the server, i.e. the four GitHub variables not set):** "Does your app collect or share any of the required user data types?" → **No**. Everything stays on the phone.
-- **Data safety (with the ShivAi server):** Yes, the app collects data. Declare **App activity / Other user-generated content** (conversation text), purpose **App functionality**, **processed ephemerally** (the server sends it to Gemini and keeps nothing), encrypted in transit, collection optional (only when the user taps Who's who), and not shared beyond the service provider (Google). Meeting files sent by code are end-to-end encrypted, so the developer cannot read them; Play's guidance does not require declaring data the developer cannot access, but read the current form text before answering. Audio and voice profiles never leave the phone.
+- **Data safety (with Firebase on, as now):** Yes, the app collects data.
+  - **Personal info: Name and Email address**, for account management and app functionality (events sign-in and the profile tablemates see). Collection is optional: only people who sign in.
+  - **App activity: Other user-generated content** (role, organisation, about; and conversation text when someone taps Who's who). Purpose: app functionality. Sent to Google's Gemini free tier, where Google may use it to improve its products, so say "shared" with Google for that.
+  - Meeting files sent by code are end-to-end encrypted, and deleted when picked up.
+  - All data is encrypted in transit. Users can delete their profile and account; add an account-deletion request link (Play requires one for apps with accounts).
+  - Audio and voice profiles never leave the phone.
 - **Permissions:** Microphone, used for recording conversations the user starts. Foreground service types: *microphone* (ShivAi's recording; the declaration should show recording continuing, with the notification visible, after the user leaves the app) and *data sync* (added by Google's own Play Asset Delivery library, which installs the English and Hindi packs). For data sync, say it is used only by Google Play Asset Delivery to install language packs the user asked for.
 - **Ads:** No. **Target audience:** 18+. **Content rating:** fill in the questionnaire (no violence, no user-to-user communication) for an Everyone/3+ type rating.
 - **Government app / financial features / health:** No.

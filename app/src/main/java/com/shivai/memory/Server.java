@@ -2,36 +2,47 @@ package com.shivai.memory;
 
 import android.content.Context;
 import com.google.android.gms.tasks.Tasks;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
+import com.google.firebase.ai.FirebaseAI;
+import com.google.firebase.ai.java.GenerativeModelFutures;
+import com.google.firebase.ai.type.Content;
+import com.google.firebase.ai.type.GenerateContentResponse;
+import com.google.firebase.ai.type.GenerativeBackend;
 import com.google.firebase.appcheck.AppCheckProviderFactory;
 import com.google.firebase.appcheck.FirebaseAppCheck;
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory;
+import com.google.firebase.firestore.Blob;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.WriteBatch;
 import java.io.*;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import org.json.*;
 
-/** ShivAi's own server (server/ in the repository, on Firebase). Two jobs:
- * who's who through Gemini, and passing encrypted meeting files between phones.
- * The Gemini key stays on the server. Every call proves with Firebase App Check
- * that it comes from the real app. Without a configured server, all of this is
- * hidden and the app works offline as before. */
+/** ShivAi's online features, all on Firebase's free plan:
+ * - Who's who: Gemini through Firebase AI Logic (no key inside the app; App Check guards it).
+ * - Send by code: an end-to-end encrypted meeting file passed through Firestore,
+ *   deleted when picked up and treated as gone after 24 hours.
+ * Without the Firebase settings all of this is hidden and the app works offline. */
 final class Server {
     private Server(){}
-    /** A problem to show the person as it is. */
+    /** Gemini models to try, newest first; the first one this project can use answers. */
+    private static final String[] MODELS={"gemini-4-hydrogen","gemini-3.5-flash-lite","gemini-2.5-flash-lite"};
+    static final long LIFETIME_MS=24*3600_000L;
+    private static final int PART=900*1024;
     static final class Problem extends IOException{Problem(String m){super(m);}}
-    static boolean configured(){return !BuildConfig.SHIVAI_SERVER.isEmpty()&&!BuildConfig.FIREBASE_APP_ID.isEmpty();}
+    static boolean configured(){return !BuildConfig.FIREBASE_APP_ID.isEmpty()&&!BuildConfig.FIREBASE_API_KEY.isEmpty();}
     static void start(Context c){
         if(!configured())return;
         try{
             if(FirebaseApp.getApps(c).isEmpty())FirebaseApp.initializeApp(c,new FirebaseOptions.Builder()
                 .setApplicationId(BuildConfig.FIREBASE_APP_ID).setApiKey(BuildConfig.FIREBASE_API_KEY).setProjectId(BuildConfig.FIREBASE_PROJECT_ID).build());
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory());
-        }catch(RuntimeException e){android.util.Log.w("ShivAi","Server unavailable");}
+        }catch(RuntimeException e){android.util.Log.w("ShivAi","Firebase unavailable");}
     }
     /** Test builds use App Check's debug provider (register its token in the Firebase console). */
     private static AppCheckProviderFactory factory(){
@@ -40,62 +51,85 @@ final class Server {
         }catch(ReflectiveOperationException e){/* fall through */}
         return PlayIntegrityAppCheckProviderFactory.getInstance();
     }
-    private static String token()throws IOException{
-        try{return Tasks.await(FirebaseAppCheck.getInstance().getAppCheckToken(false),20,TimeUnit.SECONDS).getToken();}
-        catch(Exception e){throw new Problem("This copy of ShivAi could not be verified. Install it from Google Play.");}
-    }
-    private static HttpURLConnection open(String path,String method)throws IOException{
-        HttpURLConnection h=(HttpURLConnection)new URL(BuildConfig.SHIVAI_SERVER+path).openConnection();
-        h.setRequestMethod(method);h.setConnectTimeout(15000);h.setReadTimeout(60000);h.setUseCaches(false);
-        h.setRequestProperty("X-Firebase-AppCheck",token());
-        return h;
-    }
-    private static byte[] read(InputStream in,int max)throws IOException{
-        ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[16384];int n;
-        while((n=in.read(b))>0){out.write(b,0,n);if(out.size()>max)throw new Problem("Answer too large");}
-        return out.toByteArray();
-    }
-    private static byte[] send(HttpURLConnection h,byte[] body,String type,int max)throws IOException{
-        try{
-            if(body!=null){h.setDoOutput(true);h.setRequestProperty("Content-Type",type);h.setFixedLengthStreamingMode(body.length);try(OutputStream o=h.getOutputStream()){o.write(body);}}
-            int code=h.getResponseCode();
-            if(code==404)throw new Problem("Not found. The code may be wrong, or older than 24 hours.");
-            if(code==429)throw new Problem("Today's limit is reached. Try again tomorrow.");
-            if(code==401)throw new Problem("This copy of ShivAi could not be verified. Install it from Google Play.");
-            if(code/100!=2)throw new Problem("The ShivAi server did not answer ("+code+"). Try again later.");
-            try(InputStream in=h.getInputStream()){return read(in,max);}
-        }catch(Problem p){throw p;}
-        catch(IOException e){throw new Problem("Could not reach the ShivAi server. Check the internet connection.");}
-        finally{h.disconnect();}
-    }
 
     static final class Role {
         final String speaker,name,role,organisation,evidence,confidence;final boolean present;
         Role(JSONObject o){speaker=o.optString("speaker");name=o.optString("name");role=o.optString("role");organisation=o.optString("organisation");evidence=o.optString("evidence");confidence=o.optString("confidence","low");present=o.optBoolean("present",true);}
         String label(){return role+(organisation.isEmpty()?"":", "+organisation);}
     }
-    /** Sends the conversation's words (no audio) to the server, which asks Gemini. */
+    /** Asks Gemini for roles. Runs off the main thread. Only words are sent, never audio. */
     static String roles(List<Store.Line> lines)throws IOException{
+        List<String[]> rows=new ArrayList<>();
+        for(Store.Line l:lines)if(l.text!=null&&!l.text.trim().isEmpty())rows.add(new String[]{l.displayName(),l.text});
+        if(rows.isEmpty())throw new Problem("This conversation has no words yet.");
+        String prompt=RoleCheck.prompt(rows),reply=null;IOException last=null;
+        for(String model:MODELS){
+            try{
+                GenerativeModelFutures g=GenerativeModelFutures.from(FirebaseAI.getInstance(GenerativeBackend.googleAI()).generativeModel(model));
+                ListenableFuture<GenerateContentResponse> f=g.generateContent(new Content.Builder().addText(prompt).build());
+                reply=f.get(90,TimeUnit.SECONDS).getText();break;
+            }catch(Exception e){
+                String m=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
+                if(m.contains("quota")||m.contains("429")||m.contains("resource_exhausted"))throw new Problem("Today's free Gemini limit is reached. Try again tomorrow.");
+                if(m.contains("app check")||m.contains("appcheck")||m.contains("unauthenticated"))throw new Problem("This copy of ShivAi could not be verified. Install it from Google Play.");
+                last=new Problem("Gemini did not answer. Check the internet connection and try again.");
+            }
+        }
+        if(reply==null)throw last;
         try{
-            JSONArray rows=new JSONArray();
-            for(Store.Line l:lines){if(l.text==null||l.text.trim().isEmpty())continue;rows.put(new JSONObject().put("speaker",l.displayName()).put("text",l.text));}
-            byte[] body=new JSONObject().put("lines",rows).toString().getBytes(StandardCharsets.UTF_8);
-            String answer=new String(send(open("/roles","POST"),body,"application/json",256*1024),StandardCharsets.UTF_8);
-            return new JSONObject(answer).getJSONArray("people").toString();
-        }catch(JSONException e){throw new Problem("Unexpected answer from the server");}
+            JSONArray people=new JSONObject(RoleCheck.json(reply)).optJSONArray("people"),kept=new JSONArray();
+            if(people!=null)for(int i=0;i<people.length()&&i<60;i++){
+                JSONObject p=people.optJSONObject(i);if(p==null)continue;
+                // A role without words that are really in the conversation is a guess: drop it.
+                if(p.optString("role").trim().isEmpty()||!RoleCheck.supported(p.optString("evidence"),rows))continue;
+                kept.put(p);
+            }
+            return kept.toString();
+        }catch(JSONException e){throw new Problem("Gemini's answer could not be read. Try again.");}
     }
     static List<Role> parse(String json){
         List<Role> out=new ArrayList<>();if(json==null)return out;
         try{JSONArray a=new JSONArray(json);for(int i=0;i<a.length();i++){Role r=new Role(a.getJSONObject(i));if(!r.role.isEmpty())out.add(r);}}catch(JSONException ignored){}
         return out;
     }
-    /** Uploads an already encrypted meeting file; returns the server's id for it. */
-    static String upload(byte[] sealed)throws IOException{
-        try{return new JSONObject(new String(send(open("/meetings","POST"),sealed,"application/octet-stream",4096),StandardCharsets.UTF_8)).getString("id");}
-        catch(JSONException e){throw new Problem("Unexpected answer from the server");}
+
+    private static final String ALPHABET="abcdefghijkmnpqrstuvwxyz23456789";
+    private static String newId(){SecureRandom r=new SecureRandom();StringBuilder b=new StringBuilder();for(int i=0;i<16;i++)b.append(ALPHABET.charAt(r.nextInt(32)));return b.toString();}
+    private static <T> T await(com.google.android.gms.tasks.Task<T> t,String failure)throws Problem{
+        try{return Tasks.await(t,60,TimeUnit.SECONDS);}catch(Exception e){
+            String m=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
+            if(m.contains("permission"))throw new Problem("Sign in on the Events tab first.");
+            if(m.contains("resource_exhausted")||m.contains("quota"))throw new Problem("Today's free limit is reached. Try again tomorrow.");
+            throw new Problem(failure);
+        }
     }
+    /** Uploads an already encrypted meeting file; returns its id. Needs a signed-in account. */
+    static String upload(byte[] sealed)throws IOException{
+        String me=EventsCloud.uid();if(me==null)throw new Problem("Sign in on the Events tab first.");
+        FirebaseFirestore db=FirebaseFirestore.getInstance();String id=newId();
+        int parts=(sealed.length+PART-1)/PART;
+        WriteBatch b=db.batch();Map<String,Object> head=new HashMap<>();head.put("owner",me);head.put("created",System.currentTimeMillis());head.put("parts",parts);
+        b.set(db.document("drops/"+id),head);
+        for(int i=0;i<parts;i++){Map<String,Object> m=new HashMap<>();m.put("data",Blob.fromBytes(Arrays.copyOfRange(sealed,i*PART,Math.min(sealed.length,(i+1)*PART))));b.set(db.document("drops/"+id+"/parts/"+i),m);}
+        await(b.commit(),"Could not send it. Check the internet connection.");
+        return id;
+    }
+    /** Downloads and then deletes a meeting file. */
     static byte[] download(String id)throws IOException{
         if(!id.matches("[a-km-np-z2-9]{16}"))throw new Problem("Not found. The code may be wrong, or older than 24 hours.");
-        return send(open("/meetings?id="+id,"GET"),null,null,MeetingTransfer.MAX_BYTES+1024);
+        if(EventsCloud.uid()==null)throw new Problem("Sign in on the Events tab first.");
+        FirebaseFirestore db=FirebaseFirestore.getInstance();
+        DocumentSnapshot head=await(db.document("drops/"+id).get(),"Could not reach the server. Check the internet connection.");
+        Object created=head.get("created"),parts=head.get("parts");
+        if(!head.exists()||!(created instanceof Number)||!(parts instanceof Number)||System.currentTimeMillis()-((Number)created).longValue()>LIFETIME_MS)
+            throw new Problem("Not found. The code may be wrong, or older than 24 hours.");
+        int n=Math.min(8,((Number)parts).intValue());ByteArrayOutputStream out=new ByteArrayOutputStream();
+        for(int i=0;i<n;i++){
+            Object data=await(db.document("drops/"+id+"/parts/"+i).get(),"Could not download it. Try again.").get("data");
+            if(!(data instanceof Blob))throw new Problem("The meeting file is incomplete. Ask for a new code.");
+            byte[] chunk=((Blob)data).toBytes();out.write(chunk,0,chunk.length);
+        }
+        WriteBatch b=db.batch();for(int i=0;i<n;i++)b.delete(db.document("drops/"+id+"/parts/"+i));b.delete(db.document("drops/"+id));b.commit();
+        return out.toByteArray();
     }
 }

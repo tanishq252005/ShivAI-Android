@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 classes="$(mktemp -d)"
 trap 'rm -rf "$classes"' EXIT
-javac -encoding UTF-8 -d "$classes" app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,KnownNames,AmountText,SoundKey,EnglishWords,MixedText,NameMatch,PauseCutter,MeetingCode,Roman,EventPlan}.java tests/*.java
+javac -encoding UTF-8 -d "$classes" app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,KnownNames,AmountText,SoundKey,EnglishWords,MixedText,NameMatch,PauseCutter,MeetingCode,Roman,EventPlan,Seating,RoleCheck}.java tests/*.java
 for file in tests/*Test.java; do
   name="$(basename "$file" .java)"
   java -cp "$classes" "com.shivai.memory.$name" app/src/main/assets/notes-model.tsv

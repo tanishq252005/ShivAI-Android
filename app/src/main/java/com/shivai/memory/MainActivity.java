@@ -386,7 +386,7 @@ public class MainActivity extends Activity {
         addButton(w,button(store.roles(id)==null?"Find roles with Gemini":"Check again with Gemini",false,()->{
             if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
             LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
-            box.addView(text("The words of this conversation (no audio) are sent to Google Gemini through the ShivAi server, to find people's roles. They are not stored on the server. Gemini can make mistakes, so each role shows the words it came from.",15,MUTED,false));
+            box.addView(text("The words of this conversation (no audio) are sent to Google Gemini, through Firebase, to find people's roles. ShivAi uses Gemini's free tier, where Google may use what is sent to improve its products, so don't use this for confidential conversations. Gemini can make mistakes, so each role shows the words it came from.",15,MUTED,false));
             CheckBox consent=new CheckBox(this);consent.setText("Everyone in this conversation agrees to this.");box.addView(consent);
             AlertDialog d=new AlertDialog.Builder(this).setTitle("Find roles with Gemini").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Send",null).create();
             d.setOnShowListener(x->{Button b=d.getButton(-1);b.setEnabled(false);consent.setOnCheckedChangeListener((a,c)->b.setEnabled(c));b.setOnClickListener(v->{
@@ -401,6 +401,7 @@ public class MainActivity extends Activity {
     }
     /** The other phone sends a code; the meeting comes through the server, still locked. */
     private void meetingCodeDialog(long id){
+        if(EventsCloud.uid()==null){toast("Sign in on the Events tab first.");return;}
         if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
         EditText input=new EditText(this);input.setHint("Meeting code");input.setSingleLine();
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -436,6 +437,7 @@ public class MainActivity extends Activity {
     }
     /** Locks the meeting on this phone, then the server only passes it on. */
     private void sendByCode(long id,String owner){
+        if(EventsCloud.uid()==null){toast("Sign in on the Events tab first.");return;}
         byte[] key=ProfileTransfer.newKey();final byte[] sealed;final String display;
         try{sealed=MeetingTransfer.seal(new MeetingTransfer.Meeting(owner,store.memoryLanguage(id),meetingLines(id)),key);display=ProfileTransfer.displayKey(key);}
         catch(Exception e){toast("Could not prepare it. The conversation may be too long.");return;}
@@ -1397,7 +1399,7 @@ public class MainActivity extends Activity {
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
         }
-        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text(!onlineTools?(Server.configured()?"Recording, audio and voice profiles never leave the phone. Words leave the phone only when you choose Who's who (sent to Google Gemini through the ShivAi server) or Send by code (locked on this phone first, so the server cannot read it, and deleted after 24 hours). ":"Everything stays on this phone. ")+"Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement finishes, expires, is cancelled, or another recording starts.",14,MUTED,false));
+        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text(!onlineTools?(Server.configured()?"Recording, audio and voice profiles never leave the phone. Words leave the phone only when you choose Who\'s who (sent to Google Gemini through Firebase) or Send by code (locked on this phone first, so no one without the code can read it, and deleted once picked up or after 24 hours). Event profiles and seating are stored in Firebase. ":"Everything stays on this phone. ")+"Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement finishes, expires, is cancelled, or another recording starts.",14,MUTED,false));
         LinearLayout safe=panel();safe.addView(text("Backup and app lock",19,WHITE,true));space(safe,7);
         safe.addView(text("If this phone is lost, conversations without a backup are lost too.",14,MUTED,false));
         addButton(safe,button("Create backup",false,this::backupDialog));addButton(safe,button("Restore backup",false,this::chooseBackup));

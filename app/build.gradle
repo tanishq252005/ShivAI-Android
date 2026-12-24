@@ -84,12 +84,14 @@ dependencies {
     // Lets Google Play deliver the English and Hindi packs.
     implementation 'com.google.android.play:asset-delivery:2.3.0'
     // App Check: only the genuine app can call the ShivAi server.
-    implementation platform('com.google.firebase:firebase-bom:35.0.0')
+    implementation platform('com.google.firebase:firebase-bom:35.3.0')
     implementation 'com.google.firebase:firebase-appcheck-playintegrity'
     // Events: accounts, live seating and host actions.
     implementation 'com.google.firebase:firebase-auth'
     implementation 'com.google.firebase:firebase-firestore'
-    implementation 'com.google.firebase:firebase-functions'
+    // Who's who: Gemini through Firebase AI Logic (free plan; no key in the app).
+    implementation 'com.google.firebase:firebase-ai'
+    implementation 'com.google.guava:guava:31.0.1-android'
     debugImplementation 'com.google.firebase:firebase-appcheck-debug'
 }
 
