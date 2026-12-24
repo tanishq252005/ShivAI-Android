@@ -1388,6 +1388,10 @@ public class MainActivity extends Activity {
     void settingsPage(){
         header("Settings","Privacy, language and device compatibility.");
         LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("Words appear while you speak as a quick draft. Each passage is then checked by better models on this phone, usually within seconds. ShivAi recognises Hindi, English and Hinglish by itself, even when people switch in the middle of a sentence. Accurate checks everything. Balanced checks names, numbers and unclear passages. Fast shows only the quick draft."+(SpeechTeam.lowMemory(this)?" This phone has little memory, so Hindi and Hinglish use one model and make more mistakes.":"")+"",14,MUTED,false));Button languageChoice=button("Select language",false,this::selectLanguage);languageChoice.setId(R.id.settings_language);addButton(c,languageChoice);addButton(c,button("Select speech engine",false,this::selectEngine));
+        String token=Server.testToken(this);
+        if(token!=null){LinearLayout t=panel();t.addView(text("Test build: App Check token",17,WHITE,true));t.addView(text("Add it in Firebase console > App Check > ShivAi Android > Manage debug tokens, so this test copy can use Gemini.",13,MUTED,false));
+            TextView tv=text(token,14,BLUE,true);tv.setTextIsSelectable(true);t.addView(tv);
+            addButton(t,button("Copy token",false,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("token",token));toast("Copied");}));}
         LinearLayout script=panel();script.addView(text("Hindi words",19,WHITE,true));space(script,5);
         script.addView(text(romanHindi?"Written in Roman letters: mera naam Tanishq hai.":"Written in Hindi script: मेरा नाम तनिष्क है।",14,MUTED,false));
         addButton(script,button(romanHindi?"Write in Hindi script":"Write in Roman letters",false,()->{romanHindi=!romanHindi;getPreferences(MODE_PRIVATE).edit().putBoolean("romanHindi",romanHindi).apply();render();}));

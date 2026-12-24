@@ -41,8 +41,21 @@ final class Server {
         try{
             if(FirebaseApp.getApps(c).isEmpty())FirebaseApp.initializeApp(c,new FirebaseOptions.Builder()
                 .setApplicationId(BuildConfig.FIREBASE_APP_ID).setApiKey(BuildConfig.FIREBASE_API_KEY).setProjectId(BuildConfig.FIREBASE_PROJECT_ID).build());
+            if(BuildConfig.DEBUG)testToken(c);
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory());
         }catch(RuntimeException e){android.util.Log.w("ShivAi","Firebase unavailable");}
+    }
+    /** Test builds only: the App Check debug token, made here so Settings can show it for
+     * registering in the Firebase console (App Check > Manage debug tokens). Each install has its own. */
+    static String testToken(Context c){
+        if(!BuildConfig.DEBUG||!configured())return null;
+        try{
+            String store="com.google.firebase.appcheck.debug.store."+FirebaseApp.getInstance().getPersistenceKey(),key="com.google.firebase.appcheck.debug.DEBUG_SECRET";
+            android.content.SharedPreferences p=c.getSharedPreferences(store,Context.MODE_PRIVATE);
+            String t=p.getString(key,null);
+            if(t==null){t=java.util.UUID.randomUUID().toString();p.edit().putString(key,t).apply();}
+            return t;
+        }catch(RuntimeException e){return null;}
     }
     /** Test builds use App Check's debug provider (register its token in the Firebase console). */
     private static AppCheckProviderFactory factory(){
