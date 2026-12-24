@@ -38,7 +38,12 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 15
 fail=0
 [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || { echo "::error::App is not running after launch"; fail=1; }
-for page in people memories settings record; do tab $page; done
+# Screens for design review: small JPEGs printed into the log (artifacts are not readable from the review machine).
+shot(){ adb exec-out screencap -p > "$out/$1.png"; convert "$out/$1.png" -resize 360x -quality 60 "$out/$1.jpg" 2>/dev/null && echo "SHOT_$1 $(base64 -w0 "$out/$1.jpg")"; }
+shot record
+for page in people memories events settings; do tab $page && sleep 2 && shot $page; done
+tab settings; scrolldown; scrolldown; shot settings2
+tab record
 adb exec-out screencap -p > "$out/release-first-run.png"
 # Download each pack from (local) Google Play, as a user would from Settings.
 for pack in English Hindi; do
