@@ -48,6 +48,12 @@ final class EventsCloud {
         },no,"Could not create the account.");
     }
     static void resetPassword(String email,Done<Void> ok,Failed no){run(FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim()),ok,no,"Could not send the email.");}
+    /** Deletes the profile and then the account itself (Google Play requires this in apps with accounts). */
+    static void deleteAccount(Done<Void> ok,Failed no){
+        FirebaseUser u=user();if(u==null){no.failed("Sign in first.");return;}
+        db().document("users/"+u.getUid()).delete().addOnCompleteListener(x->
+            u.delete().addOnSuccessListener(ok::ok).addOnFailureListener(e->no.failed(e.getMessage()!=null&&e.getMessage().contains("recent")?"For safety, sign out, sign in again, then delete the account.":reason(e,"Could not delete the account."))));
+    }
     static void signOut(){try{FirebaseAuth.getInstance().signOut();}catch(RuntimeException ignored){}}
     static void isAdmin(Done<Boolean> ok){
         String id=uid();if(id==null){ok.ok(false);return;}

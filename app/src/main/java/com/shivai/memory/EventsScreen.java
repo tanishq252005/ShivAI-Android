@@ -75,6 +75,7 @@ final class EventsScreen {
             EventsCloud.saveProfile(name.getText().toString(),role.getText().toString(),org.getText().toString(),about.getText().toString(),x->a.toast("Profile saved. Your tablemates see it."),this::fail);
         }));
         a.addButton(me,a.button("Sign out",false,()->{EventsCloud.signOut();openId=null;a.go("events");}));
+        a.addButton(me,a.button("Delete account",false,()->confirm("Delete your account?","Your profile and account are deleted. Your recordings on this phone stay.",()->EventsCloud.deleteAccount(x->{openId=null;a.toast("Account deleted.");a.go("events");},this::fail))));
 
         LinearLayout join=a.panel();join.addView(a.text("Join an event",17,MainActivity.WHITE,true));
         EditText code=field("Event code",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);join.addView(code);
