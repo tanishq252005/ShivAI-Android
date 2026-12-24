@@ -84,10 +84,12 @@ public class MainActivity extends Activity {
     LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setLineSpacing(dp(3),1f);return t;}
     void space(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(1,dp(h)));}
-    Button button(String s,boolean primary,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(primary?0xffffffff:WHITE);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(7),dp(14),dp(7));b.setBackground(shape(primary?0xff285cd8:0xff181b25,primary?0:BORDER,24));b.setOnClickListener(v->action.run());return b;}
+    Button button(String s,boolean primary,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(primary?0xffffffff:WHITE);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(7),dp(14),dp(7));b.setBackground(shape(primary?0xff285cd8:0xff181b25,primary?0:BORDER,24));b.setOnClickListener(v->action.run());Motion.press(b);return b;}
     void addButton(LinearLayout parent,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);parent.addView(b,lp);}
     LinearLayout panel(){LinearLayout c=column();c.setBackground(shape("record".equals(page)?0xe0101219:CARD,BORDER,18));c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
-    void header(String t,String sub){body.addView(text(t,29,WHITE,true));space(body,7);body.addView(text(sub,15,MUTED,false));}
+    /** The highlighted tab already names the page, so tab pages show no title or subtitle. */
+    void header(String t,String sub){}
+    void title(String t){body.addView(text(t,24,WHITE,true));}
     void go(String p){
         if(transferBusy){toast("Finish the profile transfer first.");return;}
         if(comparisonRunning()){toast("Stop the live comparison first.");return;}
@@ -95,6 +97,7 @@ public class MainActivity extends Activity {
         page=p;render();
     }
     private void render(){
+        if(breathing!=null){breathing.cancel();breathing=null;}
         viewingMemory=false;root=column();boolean recorder="record".equals(page);root.setBackgroundColor(recorder?Color.TRANSPARENT:BG);
         LinearLayout top=row();top.setPadding(dp(20),dp(12),dp(20),dp(12));
         TextView brand=text("ShivAi",23,WHITE,true);
@@ -118,8 +121,14 @@ public class MainActivity extends Activity {
             stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
             setContentView(stage);
         }else{sky=null;setContentView(root);}
+        Motion.tab(nav,page);
         switch(page){case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
+        Motion.enter(body);
+        if(busy&&"record".equals(page)&&!refining)pulse(true);
     }
+    /** The record button breathes while recording. */
+    private android.animation.Animator breathing;
+    void pulse(boolean on){if(breathing!=null){breathing.cancel();breathing=null;}if(recordButton!=null){recordButton.setScaleX(1);recordButton.setScaleY(1);}if(on&&recordButton!=null)breathing=Motion.breathe(recordButton);}
     void recordPage(){
         // Keep the primary action reachable even at 320dp wide and with enlarged text.
         android.content.res.Configuration cfg=getResources().getConfiguration();
@@ -679,7 +688,7 @@ public class MainActivity extends Activity {
                 if(Build.VERSION.SDK_INT>=29)try{monitor=new MicMonitor(mic,silent->runOnUiThread(()->{if(!destroyed&&busy&&running)status.setText(silent?"Microphone in use by another app":"Recording");}));}
                 catch(RuntimeException e){android.util.Log.w("ShivAi","Microphone monitoring unavailable");}
                 final boolean voiceReady=voice.speakerReady();final boolean vadReady=voice.vadReady();
-                runOnUiThread(()->{if(destroyed||!running)return;sky.scatter(true);status.setText("Recording");partial.setText("Listening live"+(vadReady?" • Silero active":" • Vosk fallback")+(useSpk?(voiceReady?" • CAM++ active":" • speaker matching unavailable"):""));recordButton.setText("Stop recording");});
+                runOnUiThread(()->{if(destroyed||!running)return;sky.scatter(true);status.setText("Recording");partial.setText(useSpk&&!voiceReady?"Listening • speaker names unavailable":"Listening");recordButton.setText("Stop recording");pulse(true);});
                 pump=new MicPump(mic);long previous=0,lastPreview=0,bytesCaptured=0,passageBytes=0;
                 while(true){
                     if(!running)pump.stopInput();
@@ -931,7 +940,7 @@ public class MainActivity extends Activity {
             });
         });
     }
-    void stop(){if(!busy)return;running=false;sky.scatter(false);status.setText("Finishing…");recordButton.setEnabled(false);}
+    void stop(){if(!busy)return;running=false;pulse(false);sky.scatter(false);status.setText("Finishing…");recordButton.setEnabled(false);}
     void finishCapture(String selected,String engine,List<Store.Line> lines,boolean completed,String problem,PendingRefinement next,long checkpoint){
         busy=false;running=false;
         if(problem!=null&&completed&&lines.isEmpty()&&problem.startsWith("A call"))problem="A call or another app was using the microphone, so no speech was heard. Nothing was saved.";
@@ -1016,7 +1025,7 @@ public class MainActivity extends Activity {
         addButton(body,button("Search",true,()->showMemoryList(query.getText().toString())));
         renderMemoryRows(body,store.memories(""));
     }
-    void showMemoryList(String q){render();body.removeAllViews();header("Search results",q.isEmpty()?"All conversations":q);addButton(body,button("Back to memories",false,this::render));renderMemoryRows(body,store.memories(q));}
+    void showMemoryList(String q){render();body.removeAllViews();title(q.isEmpty()?"All conversations":"“"+q+"”");addButton(body,button("Back to memories",false,this::render));renderMemoryRows(body,store.memories(q));}
     void renderMemoryRows(LinearLayout parent,List<Store.Memory> memories){
         if(memories.isEmpty()){LinearLayout c=panel();c.addView(text("No conversations found",16,MUTED,false));}
         for(Store.Memory m:memories){LinearLayout c=panel();c.addView(text(dateFormat.format(new Date(m.date)),17,WHITE,true));space(c,5);c.addView(text(("interrupted".equals(m.state)?"Recovered/interrupted • ":"")+m.count+" transcript segments • "+Models.label(m.language)+" • "+Store.engineLabel(m.engine),14,MUTED,false));addButton(c,button("Open conversation",false,()->{transcriptMode=false;showMemory(m.id);}));}
@@ -1245,7 +1254,6 @@ public class MainActivity extends Activity {
         if(!Models.available(this,Models.HI))addButton(packs,button("Install Hindi speech pack",false,this::requestHindiPack));
         if(!PlayPacks.ready(this,PlayPacks.ENGLISH))addButton(packs,button("Get English accuracy pack",false,()->getPack(PlayPacks.ENGLISH,Models.EN,false)));
         if(!PlayPacks.ready(this,PlayPacks.HINDI))addButton(packs,button("Get Hindi accuracy pack",false,()->getPack(PlayPacks.HINDI,lang,true)));
-        LinearLayout intelligence=panel();intelligence.addView(text("Local note intelligence",19,WHITE,true));space(intelligence,7);intelligence.addView(text(notes==null?"Note classifier unavailable.":"A compact bilingual classifier selects important excerpts, possible decisions and tasks. The full transcript stays accessible. This is extractive, not a generative LLM.",14,MUTED,false));
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
         }
@@ -1254,7 +1262,6 @@ public class MainActivity extends Activity {
         safe.addView(text("If this phone is lost, conversations without a backup are lost too.",14,MUTED,false));
         addButton(safe,button("Create backup",false,this::backupDialog));addButton(safe,button("Restore backup",false,this::chooseBackup));
         addButton(safe,button(lockEnabled()?"Turn off app lock":"Turn on app lock",false,this::toggleLock));
-        LinearLayout a=panel();a.addView(text("Device compatibility",19,WHITE,true));space(a,7);a.addView(text("Android 7 or newer. At least 2 GB RAM recommended; performance varies. Silero and CAM++ run locally. Speaker matching is experimental and requires new CAM++ samples. Overlapping voices and Hindi-English code-switching may reduce accuracy.",14,MUTED,false));
         addButton(body,button("Delete all local data",false,()->new AlertDialog.Builder(this).setTitle("Delete all conversations and people?").setMessage("This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;refinedCopy=0;for(Store.Memory m:store.memories(""))store.deleteMemory(m.id);for(Store.Person person:store.people())store.deletePerson(person.id);getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();live.clear();render();}).show()));
     }
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
