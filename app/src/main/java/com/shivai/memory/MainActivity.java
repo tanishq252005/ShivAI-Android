@@ -104,8 +104,8 @@ public class MainActivity extends Activity {
         r.setBackground(shape(Color.TRANSPARENT,0,12));r.setClickable(true);r.setFocusable(true);
         TextView t=text(title,16,WHITE,false);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         if(value!=null&&!value.isEmpty()){TextView v=text(value,14,BLUE,true);v.setPadding(dp(8),0,dp(8),0);r.addView(v);}
-        TextView arrow=text("›",22,0xff7d869c,false);r.addView(arrow);
-        r.setOnClickListener(v->action.run());Motion.press(r);
+        if(action!=null){TextView arrow=text("›",22,0xff7d869c,false);r.addView(arrow);r.setOnClickListener(v->action.run());Motion.press(r);}
+        else{r.setClickable(false);r.setFocusable(false);}
         if(parent.getChildCount()>1){View line=new View(this);line.setBackgroundColor(0xff1d2231);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
         parent.addView(r,new LinearLayout.LayoutParams(-1,-2));
         return r;
@@ -276,7 +276,8 @@ public class MainActivity extends Activity {
     void peoplePage(){
         header("People","Register a real voice sample with the person's explicit permission. Older Vosk voice samples need to be re-registered for CAM++.");
         Button register=button("Register a voice",true,this::enrollDialog);register.setId(R.id.people_register);addButton(body,register);
-        Button share=button("Import shared voice profile",false,this::chooseProfile);share.setId(R.id.people_import);addButton(body,share);
+        Button share=button("Import a shared voice profile",false,this::chooseProfile);share.setId(R.id.people_import);
+        share.setBackground(shape(Color.TRANSPARENT,0,24));share.setTextColor(BLUE);share.setTextSize(14);addButton(body,share);
         List<Store.Encounter> met=store.encounters("");
         if(!met.isEmpty()){
             LinearLayout p=panel();p.addView(text("People you met",19,WHITE,true));
@@ -1183,7 +1184,7 @@ public class MainActivity extends Activity {
     long openMemory;
     void memoriesPage(){
         header("Memories","Search and review saved conversations.");
-        LinearLayout bar=row();EditText query=input("Search names or words",android.text.InputType.TYPE_CLASS_TEXT);query.setId(R.id.memory_search);
+        LinearLayout bar=row();EditText query=input("Search",android.text.InputType.TYPE_CLASS_TEXT);query.setId(R.id.memory_search);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         query.setOnEditorActionListener((v,a,e)->{showMemoryList(query.getText().toString());return true;});
         bar.addView(query,new LinearLayout.LayoutParams(0,-2,1));
@@ -1450,7 +1451,7 @@ public class MainActivity extends Activity {
         LinearLayout a=panel();a.setPadding(dp(14),dp(6),dp(14),dp(6));
         settingRow(a,"Speech models and licences","",()->info("Speech models","English: Parakeet TDT-CTC 110M by NVIDIA and Suno (CC BY 4.0). Hindi: IndicConformer by AI4Bharat (MIT). Hinglish: Shruti by Udgam Labs (Apache 2.0). Quick draft: Vosk (Apache 2.0). Voices: CAM++ by 3D-Speaker (Apache 2.0), trained on VoxCeleb (CC BY 4.0, University of Oxford). The first and second were converted for phones."));
         String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
-        settingRow(a,"Version",version,()->{});
+        settingRow(a,"Version",version,null);
         String token=Server.testToken(this);
         if(token!=null){LinearLayout k=panel();k.addView(text("Test build: App Check token",16,WHITE,true));k.addView(text("Add it in Firebase console > App Check > ShivAi Android > Manage debug tokens, so this test copy can use Gemini.",13,MUTED,false));
             TextView tv=text(token,14,BLUE,true);tv.setTextIsSelectable(true);k.addView(tv);

@@ -48,14 +48,14 @@ adb exec-out screencap -p > "$out/release-first-run.png"
 # Download each pack from (local) Google Play, as a user would from Settings.
 for pack in English Hindi; do
   tab settings; found=0
-  for i in 1 2 3 4 5 6; do if tap "Get $pack accuracy pack"; then found=1; break; fi; scrolldown; done
-  if [ $found = 0 ]; then echo "::error::No 'Get $pack accuracy pack' button in Settings. Screen: $(texts)"; fail=1; continue; fi
+  for i in 1 2 3 4 5 6; do if tap "$pack accuracy pack"; then found=1; break; fi; scrolldown; done
+  if [ $found = 0 ]; then echo "::error::No '$pack accuracy pack' button in Settings. Screen: $(texts)"; fail=1; continue; fi
   tap "=Download" || { echo "::error::No Download button for the $pack pack"; fail=1; continue; }
   ok=0; for i in $(seq 1 45); do sleep 2; dump; if ! grep -qiE ' text="download"' "$out/ui.xml"; then ok=1; break; fi; done
   adb exec-out screencap -p > "$out/pack-$pack.png"
   if [ $ok = 1 ]; then echo "$pack pack: downloaded and installed"; else dump; echo "::error::$pack pack did not finish: $(grep -o 'text="[^"]*"' "$out/ui.xml" | tr '\n' ' ' | cut -c1-400)"; fail=1; adb shell input keyevent BACK; fi
   tab record; tab settings
-  for i in 1 2 3 4 5 6; do if shows "Get $pack accuracy pack"; then echo "::error::$pack pack still shows as missing"; fail=1; break; fi; scrolldown; done
+  for i in 1 2 3 4 5 6; do if shows "$pack accuracy pack"; then echo "::error::$pack pack still shows as missing"; fail=1; break; fi; scrolldown; done
 done
 adb logcat -d > "$out/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" "$out/logcat.txt" > "$out/crash.txt"; then echo "::error::Release build crashed"; cat "$out/crash.txt"; grep -A20 "FATAL EXCEPTION" "$out/logcat.txt" | head -40; fail=1; fi

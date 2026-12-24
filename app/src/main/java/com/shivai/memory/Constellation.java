@@ -94,7 +94,8 @@ final class Constellation extends View {
         float half=Math.min(anchor.getWidth()*.33f,anchor.getHeight()*.43f*aspect),height=half/aspect;
         float cx=anchorBox.centerX(),cy=anchorBox.centerY();
         box.set(cx-half,cy-height,cx+half,cy+height);
-        float radius=Math.max(1,anchor.getWidth()*.47f);
+        // The glow fades out inside the logo area, so no edge shows.
+        float radius=Math.max(1,Math.min(anchor.getWidth()*.47f,anchor.getHeight()*.5f));
         if(cx!=lastCenterX||cy!=lastCenterY||radius!=lastRadius){
             glow=new RadialGradient(cx,cy,radius,0x523f7bff,0x00050a18,Shader.TileMode.CLAMP);
             lastCenterX=cx;lastCenterY=cy;lastRadius=radius;
