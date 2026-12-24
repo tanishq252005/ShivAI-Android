@@ -71,8 +71,12 @@ public final class OnlineFlow {
     }
     /** Clicks the newest verification link the Auth emulator "sent" to this email. */
     private void clickVerification(String email)throws Exception{
-        JSONArray codes=new JSONObject(http("GET","/emulator/v1/projects/"+PROJECT+"/oobCodes",null,false)).getJSONArray("oobCodes");
-        String link=null;for(int i=0;i<codes.length();i++){JSONObject c=codes.getJSONObject(i);if(email.equals(c.optString("email"))&&"VERIFY_EMAIL".equals(c.optString("requestType")))link=c.getString("oobLink");}
+        String link=null;
+        for(int attempt=0;attempt<20&&link==null;attempt++){
+            if(attempt>0)Thread.sleep(500);
+            JSONArray codes=new JSONObject(http("GET","/emulator/v1/projects/"+PROJECT+"/oobCodes",null,false)).getJSONArray("oobCodes");
+            for(int i=0;i<codes.length();i++){JSONObject c=codes.getJSONObject(i);if(email.equalsIgnoreCase(c.optString("email"))&&"VERIFY_EMAIL".equals(c.optString("requestType")))link=c.getString("oobLink");}
+        }
         if(link==null)throw new Exception("no verification email for "+email);
         URL u=new URL(link.replace("127.0.0.1",HOST).replace("localhost",HOST));
         HttpURLConnection h=(HttpURLConnection)u.openConnection();h.getResponseCode();h.disconnect();

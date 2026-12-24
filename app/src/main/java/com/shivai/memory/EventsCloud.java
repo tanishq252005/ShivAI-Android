@@ -45,8 +45,7 @@ final class EventsCloud {
             FirebaseUser u=r.getUser();
             u.updateProfile(new UserProfileChangeRequest.Builder().setDisplayName(name).build());
             // The email must be confirmed before the account can be used (the database rules check it too).
-            u.sendEmailVerification();
-            ok.ok(u);
+            u.sendEmailVerification().addOnCompleteListener(x->ok.ok(u));
         },no,"Could not create the account.");
     }
     static boolean verified(){FirebaseUser u=user();return u!=null&&u.isEmailVerified();}
