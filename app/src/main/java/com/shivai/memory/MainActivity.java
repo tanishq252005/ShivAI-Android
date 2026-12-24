@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         store=new Store(this);store.recoverInterrupted();
         try{notes=new NoteEngine(getAssets().open("notes-model.tsv"));}catch(Exception e){android.util.Log.e("ShivAi","Offline note model unavailable",e);}
         // One automatic mode: each passage is recognised as Hindi, English or Hinglish by itself.
-        lang=Models.MIX;
+        lang=Models.MIX;romanHindi=getPreferences(MODE_PRIVATE).getBoolean("romanHindi",true);
         if(!Models.EN.equals(lang)&&!Models.HI.equals(lang))lang=Models.MIX;
         if(!Models.EN.equals(lang)&&!Models.available(this,Models.HI))lang=Models.EN;
         // Play build: English comes as a pack; start in Hinglish until it is installed.
@@ -174,6 +174,9 @@ public class MainActivity extends Activity {
             setLanguage(chosen);d.dismiss();
         }).setNegativeButton("Cancel",null).show();
     }
+    /** Hindi words in Roman letters ("mera naam"), unless switched off in Settings. Display only. */
+    boolean romanHindi=true;
+    String shown(String t){return romanHindi&&t!=null&&Roman.hasDevanagari(t)?Roman.hinglish(EnglishWords.normalise(t)):t;}
     void setLanguage(String chosen){lang=chosen;getPreferences(MODE_PRIVATE).edit().putString("lang",lang).apply();render();}
     private com.google.android.play.core.assetpacks.AssetPackStateUpdateListener packListener;
     /** Google Play downloads the pack; the app itself never goes online.
@@ -883,7 +886,7 @@ public class MainActivity extends Activity {
         LiveDraft draft=new LiveDraft();
         for(int i=Math.max(0,cache.lines.size()-12);i<cache.lines.size();i++){
             Store.Line line=cache.lines.get(i);
-            draft.append((line.hasCandidate()?line.displayName()+" (suggested): ":line.key!=null&&line.key.startsWith("unknown:")?line.displayName()+": ":"")+line.text);
+            draft.append((line.hasCandidate()?line.displayName()+" (suggested): ":line.key!=null&&line.key.startsWith("unknown:")?line.displayName()+": ":"")+shown(line.text));
         }
         return draft.display(partialText);
     }
@@ -1048,7 +1051,7 @@ public class MainActivity extends Activity {
     void renderLine(LinearLayout parent,Store.Line line,boolean editable){
         space(parent,10);LinearLayout r=column();r.setPadding(dp(12),dp(12),dp(12),dp(12));r.setBackground(shape(BG,BORDER,12));
         r.addView(text(line.displayName()+"  ·  "+String.format(Locale.US,"%02d:%02d",line.seconds/60,line.seconds%60),15,BLUE,true));
-        space(r,5);r.addView(text(line.text,16,WHITE,false));
+        space(r,5);r.addView(text(shown(line.text),16,WHITE,false));
         if(!line.identityNote().isEmpty()){space(r,5);r.addView(text(line.identityNote(),14,MUTED,false));}
         if(line.checked==0&&!line.edited){space(r,5);r.addView(text("Live draft only · not checked",13,MUTED,false));}
         if(line.originalText!=null){space(r,5);r.addView(text("Original draft: "+line.originalText,13,MUTED,false));}
@@ -1058,7 +1061,7 @@ public class MainActivity extends Activity {
     void renderNote(LinearLayout parent,Store.Line line,NoteEngine.Note note,boolean editable){
         space(parent,10);LinearLayout r=column();r.setPadding(dp(12),dp(12),dp(12),dp(12));r.setBackground(shape(BG,BORDER,12));
         r.addView(text(note.category+(note.timing?"  ·  Timing mentioned":""),14,BLUE,true));
-        space(r,6);r.addView(text(note.text,17,WHITE,true));
+        space(r,6);r.addView(text(shown(note.text),17,WHITE,true));
         space(r,7);r.addView(text(line.displayName()+"  ·  "+String.format(Locale.US,"%02d:%02d",note.seconds/60,note.seconds%60),14,WHITE,false));
         if(!line.identityNote().isEmpty()){space(r,4);r.addView(text(line.identityNote(),14,MUTED,false));}
         if(line.reviewText!=null){space(r,4);r.addView(text("Alternative wording — check transcript: "+line.reviewText,14,BLUE,false));}
@@ -1116,7 +1119,7 @@ public class MainActivity extends Activity {
         box.addView(text("Read every passage below. Confirm the speaker only if you know the same person said all of them.",15,MUTED,false));
         EditText name=new EditText(this);name.setSingleLine();name.setHint("Confirmed speaker name");
         if(batch.get(0).candidate!=null)name.setText(batch.get(0).candidate);box.addView(name);
-        for(int i=0;i<batch.size();i++){space(box,10);box.addView(text((i+1)+". "+batch.get(i).text,15,WHITE,false));}
+        for(int i=0;i<batch.size();i++){space(box,10);box.addView(text((i+1)+". "+shown(batch.get(i).text),15,WHITE,false));}
         CheckBox confirm=new CheckBox(this);confirm.setText("I reviewed every passage and confirm the speaker.");box.addView(confirm);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Confirm speaker group").setView(scrollDialog(box))
             .setNegativeButton("Cancel",null).setPositiveButton("Confirm reviewed passages",null).create();
@@ -1144,10 +1147,10 @@ public class MainActivity extends Activity {
                 List<ShareText.Row> rows=new ArrayList<>();List<NoteEngine.Note> found=new ArrayList<>();Map<Long,Store.Line> origin=new HashMap<>();
                 for(Store.Line l:store.lines(id)){
                     origin.put(l.id,l);
-                    rows.add(new ShareText.Row(l.seconds,l.displayName(),!"Unknown speaker".equals(l.name),l.text,l.reviewText));
+                    rows.add(new ShareText.Row(l.seconds,l.displayName(),!"Unknown speaker".equals(l.name),shown(l.text),l.reviewText==null?null:shown(l.reviewText)));
                     if(notes!=null)found.addAll(notes.notesForLine(l.id,l.seconds,l.text));
                 }
-                for(NoteEngine.Note n:NoteEngine.select(found))groups.get(NoteEngine.group(n,disputed(origin.get(n.lineId)))).add(n.text);
+                for(NoteEngine.Note n:NoteEngine.select(found))groups.get(NoteEngine.group(n,disputed(origin.get(n.lineId)))).add(shown(n.text));
                 String date=dateFormat.format(new Date());
                 for(Store.Memory m:store.memories(""))if(m.id==id)date=dateFormat.format(new Date(m.date));
                 Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,"ShivAi conversation").putExtra(Intent.EXTRA_TEXT,ShareText.build(date,groups,rows));
@@ -1321,6 +1324,9 @@ public class MainActivity extends Activity {
     void settingsPage(){
         header("Settings","Privacy, language and device compatibility.");
         LinearLayout c=panel();c.addView(text("Offline speech engine",19,WHITE,true));space(c,7);c.addView(text("Words appear while you speak as a quick draft. Each passage is then checked by better models on this phone, usually within seconds. ShivAi recognises Hindi, English and Hinglish by itself, even when people switch in the middle of a sentence. Accurate checks everything. Balanced checks names, numbers and unclear passages. Fast shows only the quick draft."+(SpeechTeam.lowMemory(this)?" This phone has little memory, so Hindi and Hinglish use one model and make more mistakes.":"")+"",14,MUTED,false));Button languageChoice=button("Select language",false,this::selectLanguage);languageChoice.setId(R.id.settings_language);addButton(c,languageChoice);addButton(c,button("Select speech engine",false,this::selectEngine));
+        LinearLayout script=panel();script.addView(text("Hindi words",19,WHITE,true));space(script,5);
+        script.addView(text(romanHindi?"Written in Roman letters: mera naam Tanishq hai.":"Written in Hindi script: मेरा नाम तनिष्क है।",14,MUTED,false));
+        addButton(script,button(romanHindi?"Write in Hindi script":"Write in Roman letters",false,()->{romanHindi=!romanHindi;getPreferences(MODE_PRIVATE).edit().putBoolean("romanHindi",romanHindi).apply();render();}));
         LinearLayout packs=panel();packs.addView(text("Speech models on this phone",19,WHITE,true));space(packs,7);
         packs.addView(text("English: Parakeet TDT-CTC 110M by NVIDIA and Suno (CC BY 4.0). Hindi: IndicConformer by AI4Bharat (MIT). Hinglish: Shruti by Udgam Labs (Apache 2.0). Quick draft: Vosk (Apache 2.0). Voices: CAM++ by 3D-Speaker (Apache 2.0), trained on VoxCeleb (CC BY 4.0, University of Oxford). The first and second were converted for phones.",14,MUTED,false));
         if(!Models.available(this,Models.HI))addButton(packs,button("Install Hindi speech pack",false,this::requestHindiPack));
