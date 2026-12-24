@@ -47,10 +47,14 @@ Always tell people before you record them and get their consent. Recording laws 
 From Google Play on a typical phone (arm64): about 163 MB at install (app 41 MB plus core models 122 MB: Hinglish, voices, Hindi live draft). The English accuracy pack (166 MB) and the Hindi accuracy pack (131 MB) download through Google Play only when someone first picks that language. Hindi and Hinglish work without the Hindi pack, using the Hinglish model alone, which is less accurate. English needs its pack.
 
 ## 5. App content answers
-- **Data safety:** "Does your app collect or share any of the required user data types?" → **No**. The app has no network permission. Audio, voice profiles and transcripts stay on the device. Sharing happens only when the user chooses Android's share sheet, which Play does not count as collection.
+- **Data safety (without the server, i.e. the four GitHub variables not set):** "Does your app collect or share any of the required user data types?" → **No**. Everything stays on the phone.
+- **Data safety (with the ShivAi server):** Yes, the app collects data. Declare **App activity / Other user-generated content** (conversation text), purpose **App functionality**, **processed ephemerally** (the server sends it to Gemini and keeps nothing), encrypted in transit, collection optional (only when the user taps Who's who), and not shared beyond the service provider (Google). Meeting files sent by code are end-to-end encrypted, so the developer cannot read them; Play's guidance does not require declaring data the developer cannot access, but read the current form text before answering. Audio and voice profiles never leave the phone.
 - **Permissions:** Microphone, used for recording conversations the user starts. Foreground service types: *microphone* (ShivAi's recording; the declaration should show recording continuing, with the notification visible, after the user leaves the app) and *data sync* (added by Google's own Play Asset Delivery library, which installs the English and Hindi packs). For data sync, say it is used only by Google Play Asset Delivery to install language packs the user asked for.
 - **Ads:** No. **Target audience:** 18+. **Content rating:** fill in the questionnaire (no violence, no user-to-user communication) for an Everyone/3+ type rating.
 - **Government app / financial features / health:** No.
+
+## Server
+See server/SETUP.md. Without it, the app works fully offline.
 
 ## 6. What is verified, and what is not
 Verified automatically on every build: unit suites, emulator install and launch through every screen, the release bundle split as Play serves it (base under 200 MB on every phone type), all models present, no network permission, 16 KB native library alignment, not debuggable.

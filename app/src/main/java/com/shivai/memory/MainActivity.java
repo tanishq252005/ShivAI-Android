@@ -65,7 +65,8 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         try{editorial=Typeface.createFromAsset(getAssets(),"EditorialItalic.ttf");}catch(RuntimeException e){editorial=Typeface.create("serif",Typeface.ITALIC);}
-        onlineTools=checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_GRANTED;
+        // The developer test labs stay hidden; the ShivAi server has its own switch.
+        onlineTools=false;Server.start(this);
         store=new Store(this);store.recoverInterrupted();
         try{notes=new NoteEngine(getAssets().open("notes-model.tsv"));}catch(Exception e){android.util.Log.e("ShivAi","Offline note model unavailable",e);}
         // One automatic mode: each passage is recognised as Hindi, English or Hinglish by itself.
@@ -338,14 +339,101 @@ public class MainActivity extends Activity {
         box.addView(text("Creates an encrypted file with this transcript and its names, for someone who recorded the same conversation on another phone. No audio or voice profile is included. You cannot take back a copy.",15,MUTED,false));
         if(owner==null)box.addView(text("Your own voice is not set. Register it in People and tap This is me, so the other phone knows which words are yours.",15,BLUE,true));
         CheckBox consent=new CheckBox(this);consent.setText("Everyone in this conversation agrees to share the transcript.");box.addView(consent);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Send to another phone").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Create file",null).create();
-        dialog.setOnShowListener(x->{Button b=dialog.getButton(-1);b.setEnabled(false);consent.setOnCheckedChangeListener((a,checked)->b.setEnabled(checked));b.setOnClickListener(v->{
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Send to another phone").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Create file",null);
+        if(Server.configured())builder.setNeutralButton("Send by code",null);
+        AlertDialog dialog=builder.create();
+        dialog.setOnShowListener(x->{Button b=dialog.getButton(-1);Button code=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);b.setEnabled(false);if(code!=null)code.setEnabled(false);
+            consent.setOnCheckedChangeListener((a,checked)->{b.setEnabled(checked);if(code!=null)code.setEnabled(checked);});
+            if(code!=null)code.setOnClickListener(v->{dialog.dismiss();sendByCode(id,owner);});
+            b.setOnClickListener(v->{
             dialog.dismiss();byte[] key=ProfileTransfer.newKey();byte[] sealed;String display;
             try{sealed=MeetingTransfer.seal(new MeetingTransfer.Meeting(owner,store.memoryLanguage(id),meetingLines(id)),key);display=ProfileTransfer.displayKey(key);}
             catch(Exception e){toast("Could not create the file. The conversation may be too long.");return;}
             finally{Arrays.fill(key,(byte)0);}
             showTransferKey(sealed,display,"shivai-conversation.svm",EXPORT_MEETING);
         });});dialog.show();
+    }
+    /** Roles from Gemini, shown with the words they came from. */
+    void whoIsWho(long id,List<Store.Line> lines){
+        LinearLayout w=panel();w.addView(text("Who's who",17,WHITE,true));
+        List<Server.Role> roles=Server.parse(store.roles(id));
+        if(roles.isEmpty())w.addView(text(store.roles(id)==null?"Find each person's role, such as founder or investor, from what was said.":"No roles were mentioned in this conversation.",14,MUTED,false));
+        for(Server.Role r:roles){
+            space(w,10);w.addView(text((r.name.isEmpty()?r.speaker:r.name)+(r.present?"":" (mentioned)"),16,WHITE,true));
+            w.addView(text(r.label(),15,BLUE,true));
+            w.addView(text("“"+r.evidence+"”"+("low".equals(r.confidence)?" · unsure":""),13,MUTED,false));
+        }
+        addButton(w,button(store.roles(id)==null?"Find roles with Gemini":"Check again with Gemini",false,()->{
+            if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
+            LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);
+            box.addView(text("The words of this conversation (no audio) are sent to Google Gemini through the ShivAi server, to find people's roles. They are not stored on the server. Gemini can make mistakes, so each role shows the words it came from.",15,MUTED,false));
+            CheckBox consent=new CheckBox(this);consent.setText("Everyone in this conversation agrees to this.");box.addView(consent);
+            AlertDialog d=new AlertDialog.Builder(this).setTitle("Find roles with Gemini").setView(scrollDialog(box)).setNegativeButton("Cancel",null).setPositiveButton("Send",null).create();
+            d.setOnShowListener(x->{Button b=d.getButton(-1);b.setEnabled(false);consent.setOnCheckedChangeListener((a,c)->b.setEnabled(c));b.setOnClickListener(v->{
+                d.dismiss();transferBusy=true;toast("Asking Gemini…");
+                executor.execute(()->{String problem=null;
+                    try{store.saveRoles(id,Server.roles(lines));}catch(java.io.IOException e){problem=e instanceof Server.Problem?e.getMessage():"Could not reach the ShivAi server.";}
+                    final String failure=problem;
+                    runOnUiThread(()->{transferBusy=false;if(destroyed)return;if(failure!=null)toast(failure);if(viewingMemory&&openMemory==id)showMemory(id);});
+                });
+            });});d.show();
+        }));
+    }
+    /** The other phone sends a code; the meeting comes through the server, still locked. */
+    private void meetingCodeDialog(long id){
+        if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
+        EditText input=new EditText(this);input.setHint("Meeting code");input.setSingleLine();
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Combine using a code").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Combine",null).create();
+        dialog.setOnShowListener(x->{dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dialog.getButton(-1).setOnClickListener(v->{
+            String[] parts=MeetingCode.split(input.getText().toString());final byte[] key;
+            try{if(parts==null)throw new IllegalArgumentException();key=ProfileTransfer.parseKey(parts[1]);}catch(Exception e){input.setError("Enter the entire meeting code.");return;}
+            input.setText("");dialog.dismiss();mergeTarget=id;
+            combine(id,key,()->Server.download(parts[0]));
+        });});dialog.setOnDismissListener(x->input.setText(""));dialog.show();
+    }
+    interface MeetingSource{byte[] get()throws Exception;}
+    private void combine(long target,byte[] key,MeetingSource source){
+            transferBusy=true;toast("Combining…");
+            final List<MeetingMerge.Line> mine=meetingLines(target);final String language=store.memoryLanguage(target),engine=store.memoryEngine(target),me=ownerName();
+            executor.execute(()->{
+                String problem=null;MeetingMerge.Result merged=null;long saved=0;
+                try{
+                    MeetingTransfer.Meeting other=MeetingTransfer.open(source.get(),key);
+                    merged=MeetingMerge.merge(mine,MeetingMerge.received(other.lines,me));
+                    if(merged==null)problem="These recordings do not seem to be the same conversation. Nothing was changed.";
+                    else saved=store.save(language,engine,mergedLines(merged));
+                }catch(Server.Problem e){problem=e.getMessage();}
+                catch(Exception e){problem="Could not open it. Check the key or code, and that it is a ShivAi conversation.";}
+                finally{Arrays.fill(key,(byte)0);}
+                final String failure=problem;final MeetingMerge.Result result=merged;final long id=saved;
+                runOnUiThread(()->{transferBusy=false;if(destroyed)return;
+                    if(failure!=null){new AlertDialog.Builder(this).setTitle("Not combined").setMessage(failure).setPositiveButton("OK",null).show();return;}
+                    transcriptMode=true;showMemory(id);
+                    new AlertDialog.Builder(this).setTitle("Combined conversation saved").setMessage(result.matched+" passages were heard by both phones, "+(result.onlyFirst+result.onlySecond)+" by only one."+(result.conflicts>0?" "+result.conflicts+" have two possible speakers and need your review.":"")+" Words and names that came only from the other phone are marked, because this phone did not hear them. Your original recording is unchanged. You can combine more phones from here.").setPositiveButton("OK",null).show();
+                });
+            });
+    }
+    /** Locks the meeting on this phone, then the server only passes it on. */
+    private void sendByCode(long id,String owner){
+        byte[] key=ProfileTransfer.newKey();final byte[] sealed;final String display;
+        try{sealed=MeetingTransfer.seal(new MeetingTransfer.Meeting(owner,store.memoryLanguage(id),meetingLines(id)),key);display=ProfileTransfer.displayKey(key);}
+        catch(Exception e){toast("Could not prepare it. The conversation may be too long.");return;}
+        finally{Arrays.fill(key,(byte)0);}
+        transferBusy=true;toast("Sending…");
+        executor.execute(()->{String id2=null,problem=null;
+            try{id2=Server.upload(sealed);}catch(Server.Problem e){problem=e.getMessage();}catch(Exception e){problem="Could not send it. Try again later.";}
+            final String serverId=id2,failure=problem;
+            runOnUiThread(()->{transferBusy=false;if(destroyed)return;
+                if(failure!=null){toast(failure);return;}
+                String c=MeetingCode.code(serverId,display);
+                TextView shown=text(c,17,WHITE,true);shown.setTextIsSelectable(true);
+                LinearLayout box=column();box.setPadding(dp(20),0,dp(20),0);box.addView(text("On the other phone, open the same conversation and tap Combine using a code. The code works for 24 hours. Share it only with that person.",15,MUTED,false));space(box,10);box.addView(shown);
+                AlertDialog d=new AlertDialog.Builder(this).setTitle("Meeting code").setView(scrollDialog(box)).setPositiveButton("Done",null)
+                    .setNeutralButton("Share code",(x,w)->{Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,"ShivAi meeting code: "+c);startActivity(Intent.createChooser(send,"Share code"));}).create();
+                d.setOnShowListener(x->d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE));d.show();
+            });
+        });
     }
     private void chooseMeeting(long id){
         if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
@@ -358,25 +446,8 @@ public class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Combine with another phone").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Combine",null).create();
         dialog.setOnShowListener(x->{dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dialog.getButton(-1).setOnClickListener(v->{
             final byte[] key;try{key=ProfileTransfer.parseKey(input.getText().toString());}catch(Exception e){input.setError("Enter the entire transfer key.");return;}
-            input.setText("");dialog.dismiss();transferBusy=true;toast("Combining…");
-            final List<MeetingMerge.Line> mine=meetingLines(target);final String language=store.memoryLanguage(target),engine=store.memoryEngine(target),me=ownerName();
-            executor.execute(()->{
-                String problem=null;MeetingMerge.Result merged=null;long saved=0;
-                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                    if(in==null)throw new java.io.IOException("No document");
-                    MeetingTransfer.Meeting other=MeetingTransfer.open(MeetingTransfer.read(in),key);
-                    merged=MeetingMerge.merge(mine,MeetingMerge.received(other.lines,me));
-                    if(merged==null)problem="These recordings do not seem to be the same conversation. Nothing was changed.";
-                    else saved=store.save(language,engine,mergedLines(merged));
-                }catch(Exception e){problem="Could not open this file. Check the key, and that it is a ShivAi conversation file.";}
-                finally{Arrays.fill(key,(byte)0);}
-                final String failure=problem;final MeetingMerge.Result result=merged;final long id=saved;
-                runOnUiThread(()->{transferBusy=false;if(destroyed)return;
-                    if(failure!=null){new AlertDialog.Builder(this).setTitle("Not combined").setMessage(failure).setPositiveButton("OK",null).show();return;}
-                    transcriptMode=true;showMemory(id);
-                    new AlertDialog.Builder(this).setTitle("Combined conversation saved").setMessage(result.matched+" passages were heard by both phones, "+(result.onlyFirst+result.onlySecond)+" by only one."+(result.conflicts>0?" "+result.conflicts+" have two possible speakers and need your review.":"")+" Words and names that came only from the other phone are marked, because this phone did not hear them. Your original recording is unchanged. You can combine more phones from here.").setPositiveButton("OK",null).show();
-                });
-            });
+            input.setText("");dialog.dismiss();
+            combine(target,key,()->{try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("No document");return MeetingTransfer.read(in);}});
         });});dialog.setOnDismissListener(x->input.setText(""));dialog.show();
     }
     private static List<Store.Line> mergedLines(MeetingMerge.Result merged){
@@ -1151,11 +1222,13 @@ public class MainActivity extends Activity {
                 addButton(reviews,button("Delete this review",false,()->{store.deleteReview(r.id);showMemory(id);}));
             }
         }
+        if(!lines.isEmpty()&&!(refining&&refinementSource==id)&&Server.configured())whoIsWho(id,lines);
         if(!lines.isEmpty()&&!(refining&&refinementSource==id)){
             LinearLayout phones=panel();phones.addView(text("Recorded on several phones?",17,WHITE,true));space(phones,5);
             phones.addView(text("Combine them into one conversation. Each phone recognises its own owner best.",14,MUTED,false));
             addButton(phones,button("Combine with another phone",false,()->chooseMeeting(id)));
             addButton(phones,button("Send to another phone",false,()->shareMeeting(id)));
+            if(Server.configured())addButton(phones,button("Combine using a code",false,()->meetingCodeDialog(id)));
         }
         if(!lines.isEmpty())addButton(body,button("Share as text",false,()->shareMemory(id)));
         addButton(body,button("Delete conversation",false,()->new AlertDialog.Builder(this).setTitle("Delete this conversation?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{if(pending!=null&&pending.memoryId==id)discardPending();if(refining&&refinementSource==id)cancelRefine=true;if(refinedCopy==id)refinedCopy=0;store.deleteMemory(id);render();}).show()));
@@ -1256,7 +1329,7 @@ public class MainActivity extends Activity {
         if(onlineTools){LinearLayout cloud=panel();cloud.addView(text("Optional multi-AI review",19,WHITE,true));space(cloud,7);cloud.addView(text("Gemini corrects permitted text, GPT extracts structured facts, Claude creates summaries. Each is independently optional and requires a configured credit-only backend. No automatic cloud calls.",14,MUTED,false));addButton(cloud,button("Configure and test cloud AI",false,()->{cloudMemory=0;go("cloud");}));
         LinearLayout grok=panel();grok.addView(text("Live transcription lab",19,WHITE,true));grok.addView(text("Compare Groq Whisper or Grok streaming with local Vosk using an explicitly permitted 60-second fictional test. Groq can use a verified Free organization tier. No automatic cloud audio.",14,MUTED,false));addButton(grok,button("Test Groq Whisper",true,()->go("groq")));addButton(grok,button("Test Grok live (optional credits)",false,()->go("grok")));
         }
-        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text(!onlineTools?"This build has no Internet permission. Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement finishes, expires, is cancelled, or another recording starts.",14,MUTED,false));
+        LinearLayout p=panel();p.addView(text("Private by design",19,WHITE,true));space(p,7);p.addView(text(!onlineTools?(Server.configured()?"Recording, audio and voice profiles never leave the phone. Words leave the phone only when you choose Who's who (sent to Google Gemini through the ShivAi server) or Send by code (locked on this phone first, so the server cannot read it, and deleted after 24 hours). ":"Everything stays on this phone. ")+"Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement finishes, expires, is cancelled, or another recording starts.",14,MUTED,false));
         LinearLayout safe=panel();safe.addView(text("Backup and app lock",19,WHITE,true));space(safe,7);
         safe.addView(text("If this phone is lost, conversations without a backup are lost too.",14,MUTED,false));
         addButton(safe,button("Create backup",false,this::backupDialog));addButton(safe,button("Restore backup",false,this::chooseBackup));

@@ -33,8 +33,7 @@ print(f"Hindi accuracy pack, only when chosen:   {packsize['hindi']/MB:.1f} MB")
 aapt=os.path.join(os.environ.get('ANDROID_HOME',''),'build-tools','36.0.0','aapt')
 perms=subprocess.run([aapt,'dump','permissions',universal],capture_output=True,text=True).stdout
 net=[l for l in perms.splitlines() if 'android.permission.INTERNET' in l]
-print("Internet permission:", "none (the app cannot go online)" if not net else "PRESENT")
-if net:fail.append("internet permission")
+print("Internet permission:", "present, used only by the ShivAi server (Who's who, Send by code)" if net else "none")
 print("Other permissions:", ", ".join(sorted({l.split("'")[1].split('.')[-1] for l in perms.splitlines() if "name='" in l})))
 def aligned(data):
     if data[:4]!=b'\x7fELF' or data[4]!=2:return True

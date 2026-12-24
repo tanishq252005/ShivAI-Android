@@ -22,6 +22,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      # Public identifiers of the ShivAi Firebase project (repository variables, not secrets).
+      SHIVAI_SERVER: ${{ vars.SHIVAI_SERVER }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
     timeout-minutes: 60
 
     steps:
@@ -69,7 +75,7 @@ jobs:
       - name: Test identity, notes and transcript refinement logic
         run: |
           mkdir -p /tmp/shivai-test
-          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,KnownNames,AmountText,SoundKey,EnglishWords,MixedText,NameMatch,PauseCutter,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest,TranscriptPolicyTest,LiveDraftTest,ReliabilityRegressionTest,ProfileTransferTest,EnrollmentQualityTest,SpeechAccuracyTest,CriticalFactsTest,LiveWorkQueueTest,VoiceConsistencyTest,VerifiedModelPackTest,NameEvidenceTest,SpeakerReviewTest,EverydaySpeechTest,ShareTextTest,RobustnessTest,MeetingMergeTest,LongRecordingTest,QaReportTest,HinglishTest}.java
+          javac -encoding UTF-8 -d /tmp/shivai-test app/src/main/java/com/shivai/memory/{SpeakerMath,NoteEngine,NameDetector,ConversationIdentity,TranscriptPolicy,LiveDraft,ProfileTransfer,EnrollmentQuality,SpeechAccuracy,ShareText,MeetingMerge,MeetingTransfer,AudioVault,BackupFile,KnownNames,AmountText,SoundKey,EnglishWords,MixedText,NameMatch,PauseCutter,CriticalFacts,LiveWorkQueue,VoiceConsistency,VerifiedModelPack,NameEvidence,SpeakerReview,MeetingCode}.java tests/{SpeakerMathTest,NoteEngineTest,ConversationIdentityTest,TranscriptPolicyTest,LiveDraftTest,ReliabilityRegressionTest,ProfileTransferTest,EnrollmentQualityTest,SpeechAccuracyTest,CriticalFactsTest,LiveWorkQueueTest,VoiceConsistencyTest,VerifiedModelPackTest,NameEvidenceTest,SpeakerReviewTest,EverydaySpeechTest,ShareTextTest,RobustnessTest,MeetingMergeTest,LongRecordingTest,QaReportTest,HinglishTest}.java
           java -cp /tmp/shivai-test com.shivai.memory.SpeakerMathTest
           java -cp /tmp/shivai-test com.shivai.memory.NoteEngineTest app/src/main/assets/notes-model.tsv
           java -cp /tmp/shivai-test com.shivai.memory.ConversationIdentityTest

@@ -20,10 +20,13 @@ if (shivaiCompact) {
 def releaseStore = System.getenv('SHIVAI_KEYSTORE')
 // Play release: core models (Hinglish, voices, Hindi draft) install with the app;
 // the English and Hindi accuracy packs come from Play when first chosen.
+// ShivAi server (server/ on Firebase). Empty values leave the server features hidden.
+def serverSetting = { String n -> (System.getenv(n) ?: providers.gradleProperty(n).orElse('').get()).replace('"', '') }
 def shivaiPlayBundle = providers.gradleProperty('shivaiPlayBundle').orElse('false').get().toBoolean()
 android {
     if (shivaiPlayBundle) { assetPacks = [':modelpack', ':englishpack', ':hindipack'] }
     namespace 'com.shivai.memory'
+    buildFeatures { buildConfig true }
     compileSdk 36
     defaultConfig {
         applicationId 'com.shivai.memory'
@@ -33,6 +36,10 @@ android {
         testInstrumentationRunner 'com.shivai.memory.PreviewSmoke'
         testApplicationId 'com.shivai.memory.preview.test'
         versionName '1.0.0'
+        buildConfigField 'String', 'SHIVAI_SERVER', "\"${serverSetting('SHIVAI_SERVER')}\""
+        buildConfigField 'String', 'FIREBASE_APP_ID', "\"${serverSetting('FIREBASE_APP_ID')}\""
+        buildConfigField 'String', 'FIREBASE_API_KEY', "\"${serverSetting('FIREBASE_API_KEY')}\""
+        buildConfigField 'String', 'FIREBASE_PROJECT_ID', "\"${serverSetting('FIREBASE_PROJECT_ID')}\""
         if (!shivaiSplitApks) { ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' } }
     }
     if (shivaiSplitApks) {
@@ -74,8 +81,12 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
-    // Lets Google Play deliver the English and Hindi packs; the app stays without network access.
+    // Lets Google Play deliver the English and Hindi packs.
     implementation 'com.google.android.play:asset-delivery:2.3.0'
+    // App Check: only the genuine app can call the ShivAi server.
+    implementation platform('com.google.firebase:firebase-bom:35.0.0')
+    implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+    debugImplementation 'com.google.firebase:firebase-appcheck-debug'
 }
 
 

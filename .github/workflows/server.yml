@@ -1,0 +1,22 @@
+name: Server tests
+on:
+  push:
+    paths: ["server/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - working-directory: server/functions
+        run: npm ci --no-audit --no-fund && npm test
+      - name: Server loads
+        working-directory: server/functions
+        env:
+          GCLOUD_PROJECT: demo
+          FIREBASE_CONFIG: '{"projectId":"demo","storageBucket":"demo.appspot.com"}'
+        run: node -e "const f=require('./index.js');for(const n of ['roles','meetings','cleanup'])if(!f[n])throw new Error(n);console.log('SERVER_LOADS')"

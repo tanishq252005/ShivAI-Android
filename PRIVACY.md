@@ -34,3 +34,9 @@ Get permission from everyone before recording them or saving their voice. Laws d
 
 ## Changes
 If a future version changes how data is handled, for example by downloading language packs through Google Play, this policy will be updated before that version is released.
+
+## Optional online features (only when the ShivAi server is switched on)
+- **Who's who:** when you tap "Find roles with Gemini" and confirm that everyone agreed, the words of that conversation (never audio or voice profiles) are sent over an encrypted connection to the ShivAi server, which passes them to Google Gemini to find people's roles. The server does not store or log the text. Google processes it under the Gemini API terms. The roles come back and are saved only on your phone.
+- **Send by code:** the meeting is encrypted on your phone before it is sent. The key is part of the code you share and never reaches the server, so the server cannot read the meeting. The encrypted file is deleted after 24 hours.
+- The app proves it is genuine to the server with Google Firebase App Check (Play Integrity). This sends device-integrity information to Google, not your conversations.
+

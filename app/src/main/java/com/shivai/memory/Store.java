@@ -36,7 +36,7 @@ final class Store extends SQLiteOpenHelper {
         long id,date; String language,engine,state="complete"; int count;
         Memory(long i,long d,String l,int c,String e){id=i;date=d;language=l;count=c;engine=e;}
     }
-    Store(Context c){super(c,"shivai.db",null,9);}
+    Store(Context c){super(c,"shivai.db",null,10);}
     // Overwrite deleted conversations and voice features instead of leaving
     // their bytes in unused database pages.
     @Override public void onConfigure(SQLiteDatabase db){
@@ -95,7 +95,7 @@ final class Store extends SQLiteOpenHelper {
     }
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, vector TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'local')");
-        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete')");
+        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY, date INTEGER NOT NULL, language TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'vosk', state TEXT NOT NULL DEFAULT 'complete', roles TEXT)");
         db.execSQL("CREATE TABLE lines(id INTEGER PRIMARY KEY, memory_id INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL, candidate TEXT, candidate_kind TEXT, candidate_key TEXT, segment_index INTEGER NOT NULL DEFAULT -1, edited INTEGER NOT NULL DEFAULT 0, original_text TEXT, review_text TEXT, checked INTEGER NOT NULL DEFAULT -1, sound TEXT)");
         db.execSQL("CREATE TABLE voice_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");
         createReviews(db);
@@ -127,6 +127,8 @@ final class Store extends SQLiteOpenHelper {
                 while(c.moveToNext()){ContentValues v=new ContentValues();v.put("sound",EnglishWords.soundIndex(c.getString(1)));db.update("lines",v,"id=?",new String[]{Long.toString(c.getLong(0))});}
             }
         }
+        // Who's who from Gemini, stored as the server returned it.
+        if(oldVersion<10)db.execSQL("ALTER TABLE memories ADD COLUMN roles TEXT");
         if(oldVersion<7)db.execSQL("ALTER TABLE people ADD COLUMN source TEXT NOT NULL DEFAULT 'local'");
     }
     private static void createCampp(SQLiteDatabase db){db.execSQL("CREATE TABLE campp_samples(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, vector TEXT NOT NULL)");}
@@ -249,6 +251,8 @@ final class Store extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext()){Memory m=new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4));m.state=c.getString(5);out.add(m);}}return out;
     }
     static String engineLabel(String engine){return "vosk".equals(engine)?"Live draft only":engine!=null&&engine.contains("mixed")?"Partly checked":"Checked on this phone";}
+    synchronized void saveRoles(long id,String json){ContentValues v=new ContentValues();v.put("roles",json);getWritableDatabase().update("memories",v,"id=?",new String[]{String.valueOf(id)});}
+    synchronized String roles(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT roles FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):null;}}
     synchronized String memoryLanguage(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT language FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):Models.EN;}}
     synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){

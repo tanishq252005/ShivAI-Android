@@ -22,6 +22,12 @@ permissions:
 jobs:
   bundle:
     runs-on: ubuntu-24.04
+    env:
+      # Public identifiers of the ShivAi Firebase project (repository variables, not secrets).
+      SHIVAI_SERVER: ${{ vars.SHIVAI_SERVER }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

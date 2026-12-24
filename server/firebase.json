@@ -1,0 +1,5 @@
+{
+  "functions": [{ "source": "functions", "codebase": "default", "runtime": "nodejs22" }],
+  "storage": { "rules": "storage.rules" },
+  "firestore": { "rules": "firestore.rules" }
+}
