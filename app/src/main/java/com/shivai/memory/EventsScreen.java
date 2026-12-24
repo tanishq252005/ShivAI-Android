@@ -46,10 +46,10 @@ final class EventsScreen {
     // Sign in
     private void signIn(){
         LinearLayout p=a.panel();p.addView(a.text("Sign in for events",19,MainActivity.WHITE,true));a.space(p,5);
-        p.addView(a.text("Your recordings stay on this phone. An account is needed only to join events and see who sits at your table.",14,MainActivity.MUTED,false));
+        p.addView(a.text("Your recordings stay on this phone. An account is only for events: your table, your tablemates and who you met. New passwords need at least 6 characters.",14,MainActivity.MUTED,false));
         EditText name=field("Your name (new account)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText email=field("Email",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText password=field("Password (at least 6 characters)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText password=field("Password",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         p.addView(email);p.addView(password);
         a.addButton(p,a.button("Sign in",true,()->{busy("Signing in…");EventsCloud.signIn(email.getText().toString(),password.getText().toString(),x->{password.setText("");a.go("events");},this::fail);}));
         LinearLayout c=a.panel();c.addView(a.text("New here?",17,MainActivity.WHITE,true));c.addView(name);
@@ -231,7 +231,7 @@ final class EventsScreen {
     }
 
     private void confirm(String title,String message,Runnable yes){new AlertDialog.Builder(a).setTitle(title).setMessage(message).setNegativeButton("Cancel",null).setPositiveButton("OK",(d,w)->yes.run()).show();}
-    private EditText field(String hint,int type){EditText e=new EditText(a);e.setHint(hint);e.setInputType(type);e.setTextColor(MainActivity.WHITE);e.setHintTextColor(MainActivity.MUTED);if((type&InputType.TYPE_TEXT_FLAG_MULTI_LINE)==0)e.setSingleLine();return e;}
+    private EditText field(String hint,int type){EditText e=a.input(hint,type);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=a.dp(10);e.setLayoutParams(lp);return e;}
     private void busy(String what){a.toast(what);}
     private void fail(String message){if(!a.destroyed)new AlertDialog.Builder(a).setMessage(message).setPositiveButton("OK",null).show();}
 }
