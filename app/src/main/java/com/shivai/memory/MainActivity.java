@@ -1139,8 +1139,14 @@ public class MainActivity extends Activity {
         if(problem!=null)new AlertDialog.Builder(this).setTitle(completed?(lines.isEmpty()?"Nothing was recorded":"Recording saved with a gap"):"Recording could not finish").setMessage(completed?problem:problem+"\nTry a quiet room, close other recording apps, and make sure free storage is available.").setPositiveButton("OK",null).show();
     }
     void renderLine(LinearLayout parent,Store.Line line,boolean editable){
-        space(parent,10);LinearLayout r=column();r.setPadding(dp(12),dp(12),dp(12),dp(12));r.setBackground(shape(BG,BORDER,12));
-        r.addView(text(line.displayName()+"  ·  "+String.format(Locale.US,"%02d:%02d",line.seconds/60,line.seconds%60),15,BLUE,true));
+        space(parent,10);LinearLayout r=column();r.setPadding(dp(12),dp(12),dp(12),dp(12));r.setBackground(shape(BG,BORDER,14));
+        // Speaker initial in a small circle, then the name and time.
+        LinearLayout head=row();String who=line.displayName();
+        TextView badge=text(who.isEmpty()?"?":who.substring(0,1).toUpperCase(Locale.ROOT),13,0xffffffff,true);badge.setGravity(Gravity.CENTER);
+        badge.setBackground(shape("Unknown speaker".equals(who)?0xff2a3044:0xff285cd8,0,14));head.addView(badge,new LinearLayout.LayoutParams(dp(28),dp(28)));
+        TextView name=text(who,15,BLUE,true);name.setPadding(dp(10),0,0,0);head.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        head.addView(text(String.format(Locale.US,"%02d:%02d",line.seconds/60,line.seconds%60),12,0xff7d869c,false));
+        r.addView(head);
         space(r,5);r.addView(text(shown(line.text),16,WHITE,false));
         if(!line.identityNote().isEmpty()){space(r,5);r.addView(text(line.identityNote(),14,MUTED,false));}
         if(line.checked==0&&!line.edited){space(r,5);r.addView(text("Live draft only · not checked",13,MUTED,false));}
@@ -1209,7 +1215,16 @@ public class MainActivity extends Activity {
     }
     void renderMemoryRows(LinearLayout parent,List<Store.Memory> memories){
         if(memories.isEmpty()){if(parent==body)emptyState("memories","No conversations yet","Record a conversation and it appears here, searchable by name or words.");else{LinearLayout c=panel();c.addView(text("No conversations found",16,MUTED,false));}}
-        for(Store.Memory m:memories){LinearLayout c=panel();c.addView(text(dateFormat.format(new Date(m.date)),17,WHITE,true));space(c,5);c.addView(text(("interrupted".equals(m.state)?"Recovered/interrupted • ":"")+m.count+" transcript segments • "+Models.label(m.language)+" • "+Store.engineLabel(m.engine),14,MUTED,false));addButton(c,button("Open conversation",false,()->{transcriptMode=false;showMemory(m.id);}));}
+        for(Store.Memory m:memories){
+            // The whole card opens the conversation.
+            LinearLayout c=panel();LinearLayout r=row();c.addView(r);
+            LinearLayout words=column();r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            words.addView(text(dateFormat.format(new Date(m.date)),16,WHITE,true));
+            words.addView(text(m.count+(m.count==1?" line":" lines")+("interrupted".equals(m.state)?" · recovered after an interruption":""),13,MUTED,false));
+            r.addView(text("›",24,0xff7d869c,false));
+            c.setClickable(true);c.setFocusable(true);c.setContentDescription("Open conversation from "+dateFormat.format(new Date(m.date)));
+            c.setOnClickListener(v->{transcriptMode=false;showMemory(m.id);});Motion.press(c);
+        }
     }
     void appendPassages(LinearLayout c,List<Store.Line> lines,int start){
         int end=Math.min(start+30,lines.size());
