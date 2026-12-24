@@ -127,8 +127,11 @@ public final class PreviewSmoke extends Instrumentation {
             require(a[1]<b[1],"checking improves the live draft");
         }finally{live.seal();live.await(70000);recognizer.close();model.close();}
     }
+    /** "-e shivai_mode online" runs the online flow test instead (CI, with the Firebase emulators). */
+    private boolean online;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        online=arguments!=null&&"online".equals(arguments.getString("shivai_mode"));
         start();
     }
 
@@ -214,6 +217,7 @@ public final class PreviewSmoke extends Instrumentation {
         }
     }
     @Override public void onStart() {
+        if(online){Bundle r=new Bundle();OnlineFlow f=new OnlineFlow(this);boolean pass=f.runAll();r.putString("stream",f.verdict()+"\n");finish(pass?0:1,r);return;}
         Bundle result = new Bundle();
         try {
             Context ctx = getTargetContext();

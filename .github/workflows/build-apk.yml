@@ -238,8 +238,9 @@ jobs:
         run: |
           npm install -g firebase-tools@14 --silent
           nohup firebase emulators:start --only auth,firestore --project shivai-5a2d9 > ../emulators.log 2>&1 &
-          for i in $(seq 1 60); do if curl -s localhost:8080 > /dev/null && curl -s localhost:9099 > /dev/null; then echo "emulators up"; break; fi; sleep 2; done
-          tail -5 ../emulators.log
+          for i in $(seq 1 150); do if curl -s localhost:8080 > /dev/null && curl -s localhost:9099 > /dev/null; then echo "emulators up after $((i*2))s"; break; fi; sleep 2; done
+          tail -15 ../emulators.log
+          curl -sf localhost:8080 > /dev/null && curl -sf localhost:9099 > /dev/null || { echo "::error::Firebase emulators did not start"; exit 1; }
       - name: Free disk
         run: if [ -d "$ANDROID_HOME/ndk" ]; then sudo rm -rf "$ANDROID_HOME/ndk"; fi
       - name: Enable Android emulator acceleration

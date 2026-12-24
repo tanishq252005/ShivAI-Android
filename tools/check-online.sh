@@ -7,7 +7,7 @@ adb wait-for-device
 adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk > /dev/null
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
 adb logcat -c
-adb shell am instrument -w "$pkg.test/com.shivai.memory.OnlineFlow" | tee "$out/instrument.txt"
+adb shell am instrument -w -e shivai_mode online "$pkg.test/com.shivai.memory.PreviewSmoke" | tee "$out/instrument.txt"
 adb logcat -d -s ShivAiOnline:V > "$out/online.log"
 cat "$out/online.log" | sed 's/^.*ShivAiOnline: //' | grep -E "^(OK|FAIL|ONLINE)" | tee "$out/summary.txt"
 adb logcat -d > "$out/logcat.txt"

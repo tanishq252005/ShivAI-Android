@@ -26,19 +26,18 @@ import org.json.JSONObject;
  * security rules. Accounts, email verification, admins, events, seating, the guest's
  * table and timers, profiles, Send by code, what the rules must refuse, people met,
  * and account deletion. */
-public final class OnlineFlow extends Instrumentation {
+public final class OnlineFlow {
+    private final Instrumentation in;
+    OnlineFlow(Instrumentation in){this.in=in;}
     private static final String TAG="ShivAiOnline",HOST="10.0.2.2",PROJECT="shivai-5a2d9";
     private int failures,checks;
     private Context ctx;
 
-    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);start();}
-    @Override public void onStart(){
-        Bundle result=new Bundle();
+    boolean runAll(){
         try{run();}catch(Throwable t){fail("unexpected",t.toString());Log.e(TAG,"crash",t);}
-        String verdict=failures==0?"ONLINE_PASS "+checks+" checks":"ONLINE_FAIL "+failures+" of "+checks;
-        Log.i(TAG,verdict);result.putString("stream",verdict+"\n");
-        finish(failures==0?0:1,result);
+        Log.i(TAG,verdict());return failures==0;
     }
+    String verdict(){return failures==0?"ONLINE_PASS "+checks+" checks":"ONLINE_FAIL "+failures+" of "+checks;}
     private void ok(String what){checks++;Log.i(TAG,"OK   "+what);}
     private void fail(String what,String why){checks++;failures++;Log.e(TAG,"FAIL "+what+": "+why);}
     private void check(boolean good,String what,String why){if(good)ok(what);else fail(what,why);}
@@ -47,7 +46,7 @@ public final class OnlineFlow extends Instrumentation {
     private interface Call<T>{void run(EventsCloud.Done<T> ok,EventsCloud.Failed no);}
     private <T> T call(String what,Call<T> c)throws Exception{
         CountDownLatch done=new CountDownLatch(1);AtomicReference<T> value=new AtomicReference<>();AtomicReference<String> problem=new AtomicReference<>();
-        runOnMainSync(()->c.run(v->{value.set(v);done.countDown();},m->{problem.set(m==null?"failed":m);done.countDown();}));
+        in.runOnMainSync(()->c.run(v->{value.set(v);done.countDown();},m->{problem.set(m==null?"failed":m);done.countDown();}));
         if(!done.await(60,TimeUnit.SECONDS))throw new Exception(what+": timed out");
         if(problem.get()!=null)throw new Exception(what+": "+problem.get());
         return value.get();
@@ -82,13 +81,13 @@ public final class OnlineFlow extends Instrumentation {
         http("POST","/v1/projects/"+PROJECT+"/databases/(default)/documents/admins?documentId="+uid,"{\"fields\":{\"role\":{\"stringValue\":\"admin\"}}}",true);
     }
     private String newAccount(String name,String email,boolean verify)throws Exception{
-        runOnMainSync(EventsCloud::signOut);
+        in.runOnMainSync(EventsCloud::signOut);
         String uid=call("create account "+email,(ok,no)->EventsCloud.signUp(name,email,"test-pass-123",u->ok.ok(u.getUid()),no));
         if(verify){clickVerification(email);Boolean v=call("verify "+email,EventsCloud::checkVerified);check(Boolean.TRUE.equals(v),"email verified "+email,"still unverified");}
         return uid;
     }
     private void signIn(String email)throws Exception{
-        runOnMainSync(EventsCloud::signOut);
+        in.runOnMainSync(EventsCloud::signOut);
         call("sign in "+email,(ok,no)->EventsCloud.signIn(email,"test-pass-123",u->ok.ok(u.getUid()),no));
     }
     private List<EventPlan.Round> rounds(String id)throws Exception{
@@ -100,8 +99,8 @@ public final class OnlineFlow extends Instrumentation {
     }
 
     private void run()throws Exception{
-        ctx=getTargetContext();
-        runOnMainSync(()->{
+        ctx=in.getTargetContext();
+        in.runOnMainSync(()->{
             if(FirebaseApp.getApps(ctx).isEmpty())FirebaseApp.initializeApp(ctx,new FirebaseOptions.Builder().setApplicationId("1:326849901389:android:dc9c85f047bd795ba07d04").setApiKey("test-key").setProjectId(PROJECT).build());
             FirebaseAuth.getInstance().useEmulator(HOST,9099);FirebaseFirestore.getInstance().useEmulator(HOST,8080);
         });
@@ -190,7 +189,7 @@ public final class OnlineFlow extends Instrumentation {
         String late="late"+stamp+"@test.example";newAccount("Late",late,true);
         this.<EventsCloud.EventInfo>refused("joining an ended event",(ok,no)->EventsCloud.join(id,"Late",ok,no));
         signIn(e);this.<Void>call("delete account",EventsCloud::deleteAccount);ok("account deleted");
-        runOnMainSync(EventsCloud::signOut);
+        in.runOnMainSync(EventsCloud::signOut);
         this.<com.google.firebase.auth.FirebaseUser>refused("signing in to a deleted account",(ok,no)->EventsCloud.signIn(e,"test-pass-123",ok,no));
         DocumentSnapshot gone=null;
         try{signIn(a);gone=Tasks.await(FirebaseFirestore.getInstance().document("users/"+eve).get(),30,TimeUnit.SECONDS);}catch(Exception x){/* reported below */}
