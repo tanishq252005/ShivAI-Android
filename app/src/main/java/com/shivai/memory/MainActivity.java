@@ -401,7 +401,7 @@ public class MainActivity extends Activity {
     }
     /** The other phone sends a code; the meeting comes through the server, still locked. */
     private void meetingCodeDialog(long id){
-        if(EventsCloud.uid()==null){toast("Sign in on the Events tab first.");return;}
+        if(EventsCloud.uid()==null||!EventsCloud.verified()){toast("Sign in on the Events tab first, and verify your email.");return;}
         if(busy||refining||transferBusy){toast("Finish the current task first.");return;}
         EditText input=new EditText(this);input.setHint("Meeting code");input.setSingleLine();
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -437,7 +437,7 @@ public class MainActivity extends Activity {
     }
     /** Locks the meeting on this phone, then the server only passes it on. */
     private void sendByCode(long id,String owner){
-        if(EventsCloud.uid()==null){toast("Sign in on the Events tab first.");return;}
+        if(EventsCloud.uid()==null||!EventsCloud.verified()){toast("Sign in on the Events tab first, and verify your email.");return;}
         byte[] key=ProfileTransfer.newKey();final byte[] sealed;final String display;
         try{sealed=MeetingTransfer.seal(new MeetingTransfer.Meeting(owner,store.memoryLanguage(id),meetingLines(id)),key);display=ProfileTransfer.displayKey(key);}
         catch(Exception e){toast("Could not prepare it. The conversation may be too long.");return;}

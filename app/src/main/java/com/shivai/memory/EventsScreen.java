@@ -23,6 +23,8 @@ final class EventsScreen {
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final List<ListenerRegistration> watches=new ArrayList<>();
     private final Map<String,EventsCloud.Profile> profiles=new HashMap<>();
+    /** The name typed at sign-up, saved to the profile once the email is verified. */
+    private String pendingName;
     private String openId;private EventsCloud.EventInfo info;private List<EventPlan.Round> rounds=new ArrayList<>();
     private Map<String,String> participants=new TreeMap<>();private boolean admin;
     private TextView tableView,stateView,roundClock,totalClock,nextView;private LinearLayout matesBox,metBox;
@@ -36,6 +38,7 @@ final class EventsScreen {
         stop();
         FirebaseUser u=EventsCloud.user();
         if(u==null){signIn();return;}
+        if(!u.isEmailVerified()){verify(u);return;}
         if(openId!=null){event(openId);return;}
         home(u);
     }
@@ -53,12 +56,21 @@ final class EventsScreen {
         a.addButton(c,a.button("Create account",false,()->{
             String n=name.getText().toString().trim();
             if(n.isEmpty()){name.setError("Your name");return;}
-            busy("Creating your account…");EventsCloud.signUp(n,email.getText().toString(),password.getText().toString(),x->{password.setText("");a.go("events");},this::fail);
+            busy("Creating your account…");EventsCloud.signUp(n,email.getText().toString(),password.getText().toString(),x->{password.setText("");pendingName=n;a.go("events");},this::fail);
         }));
         a.addButton(c,a.button("Forgot password",false,()->{
             if(email.getText().toString().trim().isEmpty()){email.setError("Enter your email above");return;}
             EventsCloud.resetPassword(email.getText().toString(),x->a.toast("Check your email for a reset link."),this::fail);
         }));
+    }
+
+    // Email verification: required before the account can be used.
+    private void verify(FirebaseUser u){
+        LinearLayout p=a.panel();p.addView(a.text("Verify your email",19,MainActivity.WHITE,true));a.space(p,5);
+        p.addView(a.text("We sent a link to "+u.getEmail()+". Open it, then come back and tap I've verified. Check the spam folder if it isn't there.",14,MainActivity.MUTED,false));
+        a.addButton(p,a.button("I've verified",true,()->EventsCloud.checkVerified(ok->{if(ok){a.toast("Email verified.");a.go("events");}else fail("Not verified yet. Open the link in the email first.");},this::fail)));
+        a.addButton(p,a.button("Send the email again",false,()->EventsCloud.sendVerification(x->a.toast("Sent. Check your inbox."),this::fail)));
+        a.addButton(p,a.button("Use another email",false,()->{EventsCloud.signOut();a.go("events");}));
     }
 
     // Home: profile, join, my events, admin create
@@ -69,6 +81,7 @@ final class EventsScreen {
         EditText name=field("Name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS),role=field("Role, e.g. Founder, Investor",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS),
             org=field("Organisation",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS),about=field("About you (optional)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         about.setMaxLines(4);me.addView(name);me.addView(role);me.addView(org);me.addView(about);
+        if(pendingName!=null){String n=pendingName;pendingName=null;EventsCloud.saveProfile(n,"","","",x->{},m->{});}
         EventsCloud.profile(u.getUid(),p->{if(a.destroyed)return;name.setText(p.name.isEmpty()&&u.getDisplayName()!=null?u.getDisplayName():p.name);role.setText(p.role);org.setText(p.organisation);about.setText(p.about);});
         a.addButton(me,a.button("Save profile",false,()->{
             if(name.getText().toString().trim().isEmpty()){name.setError("Your name");return;}

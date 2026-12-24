@@ -118,7 +118,7 @@ final class Server {
     }
     /** Uploads an already encrypted meeting file; returns its id. Needs a signed-in account. */
     static String upload(byte[] sealed)throws IOException{
-        String me=EventsCloud.uid();if(me==null)throw new Problem("Sign in on the Events tab first.");
+        String me=EventsCloud.uid();if(me==null||!EventsCloud.verified())throw new Problem("Sign in on the Events tab first, and verify your email.");
         FirebaseFirestore db=FirebaseFirestore.getInstance();String id=newId();
         int parts=(sealed.length+PART-1)/PART;
         WriteBatch b=db.batch();Map<String,Object> head=new HashMap<>();head.put("owner",me);head.put("created",System.currentTimeMillis());head.put("parts",parts);
@@ -130,7 +130,7 @@ final class Server {
     /** Downloads and then deletes a meeting file. */
     static byte[] download(String id)throws IOException{
         if(!id.matches("[a-km-np-z2-9]{16}"))throw new Problem("Not found. The code may be wrong, or older than 24 hours.");
-        if(EventsCloud.uid()==null)throw new Problem("Sign in on the Events tab first.");
+        if(EventsCloud.uid()==null||!EventsCloud.verified())throw new Problem("Sign in on the Events tab first, and verify your email.");
         FirebaseFirestore db=FirebaseFirestore.getInstance();
         DocumentSnapshot head=await(db.document("drops/"+id).get(),"Could not reach the server. Check the internet connection.");
         Object created=head.get("created"),parts=head.get("parts");

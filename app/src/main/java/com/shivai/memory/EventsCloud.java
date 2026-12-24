@@ -44,8 +44,21 @@ final class EventsCloud {
         run(FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(),password),r->{
             FirebaseUser u=r.getUser();
             u.updateProfile(new UserProfileChangeRequest.Builder().setDisplayName(name).build());
-            saveProfile(name,"","","",x->ok.ok(u),no);
+            // The email must be confirmed before the account can be used (the database rules check it too).
+            u.sendEmailVerification();
+            ok.ok(u);
         },no,"Could not create the account.");
+    }
+    static boolean verified(){FirebaseUser u=user();return u!=null&&u.isEmailVerified();}
+    static void sendVerification(Done<Void> ok,Failed no){FirebaseUser u=user();if(u==null){no.failed("Sign in first.");return;}run(u.sendEmailVerification(),ok,no,"Could not send the email. Try again in a minute.");}
+    /** Checks again whether the link was clicked, and refreshes the sign-in so the database sees it. */
+    static void checkVerified(Done<Boolean> ok,Failed no){
+        FirebaseUser u=user();if(u==null){no.failed("Sign in first.");return;}
+        u.reload().addOnSuccessListener(x->{
+            FirebaseUser fresh=user();
+            if(fresh==null||!fresh.isEmailVerified()){ok.ok(false);return;}
+            fresh.getIdToken(true).addOnSuccessListener(t->ok.ok(true)).addOnFailureListener(e->ok.ok(true));
+        }).addOnFailureListener(e->no.failed(reason(e,"Could not check. Try again.")));
     }
     static void resetPassword(String email,Done<Void> ok,Failed no){run(FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim()),ok,no,"Could not send the email.");}
     /** Deletes the profile and then the account itself (Google Play requires this in apps with accounts). */

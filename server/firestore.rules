@@ -3,7 +3,8 @@ rules_version = '2';
 // who may do what. Admins are listed in /admins (set in the Firebase console).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+    // Signed in with a verified email address.
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
     function me() { return request.auth.uid; }
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
     function joined(e) { return signedIn() && exists(/databases/$(database)/documents/events/$(e)/participants/$(me())); }
