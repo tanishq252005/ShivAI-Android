@@ -30,7 +30,7 @@ def classify(root):
     for n in nodes:
         if (n.get("package") == "com.shivai.memory.preview"
                 and n.get("resource-id", "").endswith("/recorder_start")
-                and n.get("text") == "Start recording" and n.get("clickable") == "true"
+                and "Start recording" in (n.get("text"), n.get("content-desc")) and n.get("clickable") == "true"
                 and n.get("enabled") == "true" and center(n)):
             return "RECORDER_READY"
     return "NOT_READY"
