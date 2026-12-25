@@ -23,6 +23,7 @@ final class EventsScreen {
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final List<ListenerRegistration> watches=new ArrayList<>();
     private final Map<String,EventsCloud.Profile> profiles=new HashMap<>();
+    void savePendingName(){if(pendingName!=null&&EventsCloud.verified()){String n=pendingName;pendingName=null;EventsCloud.saveProfile(n,"","","",x->{},m->{});}}
     /** The name typed at sign-up, saved to the profile once the email is verified. */
     private String pendingName;
     private String openId;private EventsCloud.EventInfo info;private List<EventPlan.Round> rounds=new ArrayList<>();
@@ -44,19 +45,20 @@ final class EventsScreen {
     }
 
     // Sign in
-    private void signIn(){
-        LinearLayout p=a.panel();p.addView(a.text("Sign in for events",19,MainActivity.WHITE,true));a.space(p,5);
-        p.addView(a.text("Your recordings stay on this phone. An account is only for events: your table, your tablemates and who you met. New passwords need at least 6 characters.",14,MainActivity.MUTED,false));
+    /** Email sign-in and sign-up, shown on the welcome screen as the alternative to Google. */
+    void signIn(){
+        LinearLayout p=a.panel();p.addView(a.text("Sign in with email",19,MainActivity.WHITE,true));a.space(p,5);
+        p.addView(a.text("New passwords need at least 6 characters.",14,MainActivity.MUTED,false));
         EditText name=field("Your name (new account)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText email=field("Email",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText password=field("Password",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         p.addView(email);p.addView(password);
-        a.addButton(p,a.button("Sign in",true,()->{busy("Signing in…");EventsCloud.signIn(email.getText().toString(),password.getText().toString(),x->{password.setText("");a.go("events");},this::fail);}));
+        a.addButton(p,a.button("Sign in",true,()->{busy("Signing in…");EventsCloud.signIn(email.getText().toString(),password.getText().toString(),x->{password.setText("");a.afterLogin();},this::fail);}));
         LinearLayout c=a.panel();c.addView(a.text("New here?",17,MainActivity.WHITE,true));c.addView(name);
         a.addButton(c,a.button("Create account",false,()->{
             String n=name.getText().toString().trim();
             if(n.isEmpty()){name.setError("Your name");return;}
-            busy("Creating your account…");EventsCloud.signUp(n,email.getText().toString(),password.getText().toString(),x->{password.setText("");pendingName=n;a.go("events");},this::fail);
+            busy("Creating your account…");EventsCloud.signUp(n,email.getText().toString(),password.getText().toString(),x->{password.setText("");pendingName=n;a.afterLogin();},this::fail);
         }));
         a.addButton(c,a.button("Forgot password",false,()->{
             if(email.getText().toString().trim().isEmpty()){email.setError("Enter your email above");return;}
@@ -65,12 +67,12 @@ final class EventsScreen {
     }
 
     // Email verification: required before the account can be used.
-    private void verify(FirebaseUser u){
+    void verify(FirebaseUser u){
         LinearLayout p=a.panel();p.addView(a.text("Verify your email",19,MainActivity.WHITE,true));a.space(p,5);
         p.addView(a.text("We sent a link to "+u.getEmail()+". Open it, then come back and tap I've verified. Check the spam folder if it isn't there.",14,MainActivity.MUTED,false));
-        a.addButton(p,a.button("I've verified",true,()->EventsCloud.checkVerified(ok->{if(ok){a.toast("Email verified.");a.go("events");}else fail("Not verified yet. Open the link in the email first.");},this::fail)));
+        a.addButton(p,a.button("I've verified",true,()->EventsCloud.checkVerified(ok->{if(ok){a.toast("Email verified.");a.afterLogin();}else fail("Not verified yet. Open the link in the email first.");},this::fail)));
         a.addButton(p,a.button("Send the email again",false,()->EventsCloud.sendVerification(x->a.toast("Sent. Check your inbox."),this::fail)));
-        a.addButton(p,a.button("Use another email",false,()->{EventsCloud.signOut();a.go("events");}));
+        a.addButton(p,a.button("Use another account",false,()->{EventsCloud.signOut();a.afterLogin();}));
     }
 
     // Home: profile, join, my events, admin create
@@ -87,8 +89,8 @@ final class EventsScreen {
             if(name.getText().toString().trim().isEmpty()){name.setError("Your name");return;}
             EventsCloud.saveProfile(name.getText().toString(),role.getText().toString(),org.getText().toString(),about.getText().toString(),x->a.toast("Profile saved. Your tablemates see it."),this::fail);
         }));
-        a.addButton(me,a.button("Sign out",false,()->{EventsCloud.signOut();openId=null;a.go("events");}));
-        a.addButton(me,a.button("Delete account",false,()->confirm("Delete your account?","Your profile and account are deleted. Your recordings on this phone stay.",()->EventsCloud.deleteAccount(x->{openId=null;a.toast("Account deleted.");a.go("events");},this::fail))));
+        a.addButton(me,a.button("Sign out",false,()->{EventsCloud.signOut();openId=null;a.afterLogin();}));
+        a.addButton(me,a.button("Delete account",false,()->confirm("Delete your account?","Your profile and account are deleted. Your recordings on this phone stay.",()->EventsCloud.deleteAccount(x->{openId=null;a.toast("Account deleted.");a.afterLogin();},this::fail))));
 
         LinearLayout join=a.panel();join.addView(a.text("Join an event",17,MainActivity.WHITE,true));
         EditText code=field("Event code",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);join.addView(code);

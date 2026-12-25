@@ -40,13 +40,16 @@ fail=0
 [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || { echo "::error::App is not running after launch"; fail=1; }
 # Screens for design review: small JPEGs printed into the log (artifacts are not readable from the review machine).
 shot(){ adb exec-out screencap -p > "$out/$1.png"; convert "$out/$1.png" -resize 360x -quality 60 "$out/$1.jpg" 2>/dev/null && echo "SHOT_$1 $(base64 -w0 "$out/$1.jpg")"; }
-shot record
-for page in people memories events settings; do tab $page && sleep 2 && shot $page; done
-tab settings; scrolldown; scrolldown; shot settings2
-tab record
-adb exec-out screencap -p > "$out/release-first-run.png"
-# Download each pack from (local) Google Play, as a user would from Settings.
-for pack in English Hindi; do
+# Release builds open on the sign-in screen first (the app needs an account).
+if shows "Continue with Google" || shows "Sign in with email"; then
+  echo "Sign-in screen shown first"; shot welcome
+  if tap "Use email instead"; then sleep 2; shot welcome_email; fi
+  inner=0
+else
+  echo "::error::The release build did not open on the sign-in screen"; fail=1; shot first_screen; inner=0
+fi
+# The screens behind sign-in, and the pack downloads, are checked in the test build (android-qa).
+for pack in $([ "$inner" = 1 ] && echo English Hindi); do
   tab settings; found=0
   for i in 1 2 3 4 5 6; do if tap "$pack accuracy pack"; then found=1; break; fi; scrolldown; done
   if [ $found = 0 ]; then echo "::error::No '$pack accuracy pack' button in Settings. Screen: $(texts)"; fail=1; continue; fi

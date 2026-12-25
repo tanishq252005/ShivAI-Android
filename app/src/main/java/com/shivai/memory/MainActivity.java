@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
         try{editorial=Typeface.createFromAsset(getAssets(),"EditorialItalic.ttf");}catch(RuntimeException e){editorial=Typeface.create("serif",Typeface.ITALIC);}
         // The developer test labs stay hidden; the ShivAi server has its own switch.
         onlineTools=false;Server.start(this);
+        // Automated UI tests of test builds may skip the sign-in screen; real builds never can.
+        skipLogin=BuildConfig.DEBUG&&getIntent()!=null&&getIntent().getBooleanExtra("shivai_test_skip_login",false);
         store=new Store(this);store.recoverInterrupted();
         try{notes=new NoteEngine(getAssets().open("notes-model.tsv"));}catch(Exception e){android.util.Log.e("ShivAi","Offline note model unavailable",e);}
         // One automatic mode: each passage is recognised as Hindi, English or Hinglish by itself.
@@ -132,6 +134,7 @@ public class MainActivity extends Activity {
     private void render(){
         if(breathing!=null){breathing.cancel();breathing=null;}
         if(events!=null)events.stop();
+        if(needsLogin()){welcome();return;}
         viewingMemory=false;root=column();boolean recorder="record".equals(page);root.setBackgroundColor(recorder?Color.TRANSPARENT:BG);
         LinearLayout top=row();top.setPadding(dp(20),dp(12),dp(20),dp(12));
         TextView brand=text("ShivAi",23,WHITE,true);
@@ -171,7 +174,7 @@ public class MainActivity extends Activity {
     EventsScreen events;
     /** The record button breathes while recording. */
     private android.animation.Animator breathing;
-    void pulse(boolean on){if(breathing!=null){breathing.cancel();breathing=null;}if(recordButton!=null){recordButton.setScaleX(1);recordButton.setScaleY(1);}if(on&&recordButton!=null)breathing=Motion.breathe(recordButton);}
+    void pulse(boolean on){if(breathing!=null){breathing.cancel();breathing=null;}if(recordButton instanceof RecordButton)((RecordButton)recordButton).setActive(on);}
     void recordPage(){
         // Keep the primary action reachable even at 320dp wide and with enlarged text.
         android.content.res.Configuration cfg=getResources().getConfiguration();
@@ -188,12 +191,12 @@ public class MainActivity extends Activity {
         elapsed=text("00:00",compact?34:44,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));elapsed.setGravity(Gravity.CENTER);
         status=text("Ready to record",14,MUTED,false);status.setGravity(Gravity.CENTER);status.setLetterSpacing(.04f);
         partial=text("Speak one at a time for clearer voice matches.",13,MUTED,false);partial.setGravity(Gravity.CENTER);partial.setPadding(dp(12),dp(10),dp(12),0);
-        recordButton=button("Start recording",true,()->{if(busy)stop();else consentRecord();});recordButton.setId(R.id.recorder_start);
-        NavIcon mic=new NavIcon("record",0xffffffff,getResources().getDisplayMetrics().density);mic.setBounds(0,0,dp(22),dp(22));
-        recordButton.setCompoundDrawables(mic,null,null,null);recordButton.setCompoundDrawablePadding(dp(10));recordButton.setTextSize(16);
-        recordButton.setPadding(dp(30),0,dp(34),0);recordButton.setElevation(dp(6));
+        RecordButton big=new RecordButton(this);recordButton=big;
+        big.setOnClickListener(v->{if(busy)stop();else consentRecord();});recordButton.setId(R.id.recorder_start);
+        TextView caption=text("",15,WHITE,true);caption.setGravity(Gravity.CENTER);big.setCaption(caption);big.setText("Start recording");
         c.addView(elapsed);c.addView(status);
-        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,dp(60));rlp.topMargin=dp(compact?14:22);rlp.gravity=Gravity.CENTER_HORIZONTAL;c.addView(recordButton,rlp);
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(dp(compact?150:190),dp(compact?150:190));rlp.topMargin=dp(compact?2:8);rlp.gravity=Gravity.CENTER_HORIZONTAL;c.addView(recordButton,rlp);
+        c.addView(caption);
         c.addView(partial);
         String mode=TranscriptPolicy.FAST.equals(effectiveSpeechMode())?"Fast":TranscriptPolicy.ACCURATE.equals(effectiveSpeechMode())?"Accurate":"Balanced";
         TextView engine=text("Speech checking: "+mode+"  ›",13,BLUE,true);engine.setGravity(Gravity.CENTER);engine.setPadding(dp(12),dp(12),dp(12),dp(6));
@@ -1473,6 +1476,52 @@ public class MainActivity extends Activity {
             addButton(k,button("Copy token",false,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("token",token));toast("Copied");}));}
         TextView wipe=text("Delete all local data",15,0xffff8a8a,true);wipe.setGravity(Gravity.CENTER);wipe.setPadding(0,dp(26),0,dp(8));
         wipe.setOnClickListener(v->{Runnable r=()->new AlertDialog.Builder(this).setTitle("Delete all conversations and people?").setMessage("This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;refinedCopy=0;for(Store.Memory m:store.memories(""))store.deleteMemory(m.id);for(Store.Person person:store.people())store.deletePerson(person.id);getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();live.clear();render();}).show();r.run();});body.addView(wipe);
+    }
+    private boolean skipLogin;
+    /** Signing in comes first: with Google, or a verified email. */
+    boolean needsLogin(){
+        if(!Server.configured()||skipLogin)return false;
+        com.google.firebase.auth.FirebaseUser u=EventsCloud.user();
+        return u==null||!u.isEmailVerified();
+    }
+    /** After signing in, out or deleting the account: the app, or the welcome screen again. */
+    void afterLogin(){if(events==null)events=new EventsScreen(this);events.savePendingName();page="record";render();}
+    private boolean emailOpen;
+    /** The first screen: the logo, what ShivAi does, and Continue with Google. */
+    void welcome(){
+        if(events==null)events=new EventsScreen(this);
+        FrameLayout stage=new FrameLayout(this);
+        GradientDrawable glow=new GradientDrawable();glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);glow.setColors(new int[]{0xff10204a,BG});
+        glow.setGradientRadius(dp(420));glow.setGradientCenter(.5f,.18f);stage.setBackground(glow);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);stage.addView(scroll);
+        root=column();body=column();body.setPadding(dp(24),dp(40),dp(24),dp(28));body.setGravity(Gravity.CENTER_HORIZONTAL);
+        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.shivai_mark);logo.setAdjustViewBounds(true);logo.setContentDescription("ShivAi");
+        LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(dp(230),-2);llp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(logo,llp);
+        TextView name=text("ShivAi",34,WHITE,true);name.setGravity(Gravity.CENTER);name.setPadding(0,dp(14),0,0);body.addView(name);
+        TextView tag=text("Be here. Remember later.",19,BLUE,false);tag.setTypeface(editorial);tag.setGravity(Gravity.CENTER);tag.setPadding(0,dp(4),0,dp(22));body.addView(tag);
+        com.google.firebase.auth.FirebaseUser u=EventsCloud.user();
+        if(u!=null&&!u.isEmailVerified()){events.verify(u);}
+        else{
+            for(String[] f:new String[][]{{"record","Records and writes down Hindi, English and Hinglish"},{"people","Knows who said what, with their permission"},{"events","Remembers who you met, at which table"}}){
+                LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),dp(12),dp(16),dp(12));r.setBackground(shape(0x99141826,BORDER,16));
+                View i=new View(this);i.setBackground(new NavIcon(f[0],BLUE,getResources().getDisplayMetrics().density));r.addView(i,new LinearLayout.LayoutParams(dp(26),dp(26)));
+                TextView t=text(f[1],15,WHITE,false);t.setPadding(dp(14),0,0,0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);body.addView(r,lp);
+            }
+            space(body,14);
+            if(GoogleSignIn.available()){
+                Button g=button("Continue with Google",true,()->GoogleSignIn.start(this,x->afterLogin(),m->new AlertDialog.Builder(this).setMessage(m).setPositiveButton("OK",null).show()));
+                g.setTextSize(17);LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(-1,dp(58));body.addView(g,glp);
+                TextView other=text(emailOpen?"Hide email sign-in":"Use email instead",15,BLUE,true);other.setGravity(Gravity.CENTER);other.setPadding(0,dp(16),0,dp(4));
+                other.setOnClickListener(v->{emailOpen=!emailOpen;welcome();});body.addView(other);
+                if(emailOpen)events.signIn();
+            }else events.signIn();
+            TextView note=text("Your recordings and voices stay on this phone. The account is for events and sharing.",12,0xff7d869c,false);
+            note.setGravity(Gravity.CENTER);note.setPadding(dp(8),dp(18),dp(8),0);body.addView(note);
+        }
+        Motion.enter(body);
+        setContentView(stage);
     }
     /** A short explanation in a dialog, so the screens stay uncluttered. */
     void info(String title,String message){new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK",null).show();}

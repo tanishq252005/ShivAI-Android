@@ -40,6 +40,8 @@ android {
         buildConfigField 'String', 'FIREBASE_APP_ID', "\"${serverSetting('FIREBASE_APP_ID')}\""
         buildConfigField 'String', 'FIREBASE_API_KEY', "\"${serverSetting('FIREBASE_API_KEY')}\""
         buildConfigField 'String', 'FIREBASE_PROJECT_ID', "\"${serverSetting('FIREBASE_PROJECT_ID')}\""
+        // Google sign-in: the Web client ID that Firebase creates when Google sign-in is turned on.
+        buildConfigField 'String', 'GOOGLE_WEB_CLIENT_ID', "\"${serverSetting('GOOGLE_WEB_CLIENT_ID')}\""
         if (!shivaiSplitApks) { ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' } }
     }
     if (shivaiSplitApks) {
@@ -88,6 +90,10 @@ dependencies {
     implementation 'com.google.firebase:firebase-appcheck-playintegrity'
     // Events: accounts, live seating and host actions.
     implementation 'com.google.firebase:firebase-auth'
+    // Continue with Google: Android's Credential Manager account picker.
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'com.google.firebase:firebase-firestore'
     // Who's who: Gemini through Firebase AI Logic (free plan; no key in the app).
     implementation 'com.google.firebase:firebase-ai'

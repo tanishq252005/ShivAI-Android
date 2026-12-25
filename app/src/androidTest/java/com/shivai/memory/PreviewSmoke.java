@@ -141,7 +141,7 @@ public final class PreviewSmoke extends Instrumentation {
 
     /** Exercise navigation and UI wiring on the exact installed APK. */
     private void checkNavigation(Context ctx)throws Throwable{
-        Activity activity=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Activity activity=startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("shivai_test_skip_login",true));
         AtomicReference<Throwable> error=new AtomicReference<>();
         try{
             android.os.SystemClock.sleep(300);
@@ -170,7 +170,7 @@ public final class PreviewSmoke extends Instrumentation {
     }
     /** The display must stay on for the whole capture and be released after it. */
     private void checkCaptureKeepsScreenOn(Context ctx)throws Throwable{
-        MainActivity activity=(MainActivity)startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        MainActivity activity=(MainActivity)startActivitySync(new Intent(ctx,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("shivai_test_skip_login",true));
         final int flag=android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         try{
             require(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED,"microphone permission granted for QA");

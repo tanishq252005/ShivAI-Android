@@ -16,7 +16,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 # Let System UI settle after a cold emulator boot before the app launch.
 sleep 8
-adb shell am start -W -n "$pkg/com.shivai.memory.MainActivity" | tee "$qa/launch.txt"
+adb shell am start -W -n "$pkg/com.shivai.memory.MainActivity" --ez shivai_test_skip_login true | tee "$qa/launch.txt"
 # Startup / system overlays may take time in a loaded CI emulator.
 # Explicitly require the actual recorder CTA, not just that the process exists.
 visible=0
@@ -66,3 +66,31 @@ if grep -Fq 'SHIVAI_QUALITY_FAIL' "$qa/android-smoke.log"; then
 fi
 grep -Eq 'SHIVAI_FUNCTIONAL_PASS|SHIVAI_SMOKE_PASS' "$qa/android-smoke.log" || { echo "::error::Runtime smoke failed; see android-smoke.log"; exit 1; }
 if grep -Fq 'SHIVAI_SMOKE_FAIL' "$qa/android-smoke.log"; then exit 1; fi
+# Screens for design review, with the conversations the smoke test saved: small JPEGs in the log.
+adb shell am start -W -n "$pkg/com.shivai.memory.MainActivity" --ez shivai_test_skip_login true > /dev/null; sleep 4
+navtap(){ adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$qa/ui.xml" > /dev/null 2>&1
+  b=$(python3 - "$qa/ui.xml" "$1" <<'P'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
+for m in re.finditer(r'<node [^>]*>',x):
+    n=m.group(0)
+    if 'id/nav_%s"'%sys.argv[2] in n:
+        a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
+P
+); [ -n "$b" ] && adb shell input tap $b && sleep 2; }
+dshot(){ adb exec-out screencap -p > "$qa/d-$1.png"; convert "$qa/d-$1.png" -resize 360x -quality 60 "$qa/d-$1.jpg" 2>/dev/null && echo "SHOT_$1 $(base64 -w0 "$qa/d-$1.jpg")"; }
+dshot record
+for page in people memories events settings; do navtap $page; dshot $page; done
+navtap memories
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$qa/ui.xml" > /dev/null 2>&1
+open=$(python3 - "$qa/ui.xml" <<'P'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
+for m in re.finditer(r'<node [^>]*>',x):
+    n=m.group(0)
+    if 'content-desc="Open conversation' in n:
+        a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n).group(1))));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
+P
+)
+if [ -n "$open" ]; then adb shell input tap $open; sleep 3; dshot conversation; fi
+exit 0
