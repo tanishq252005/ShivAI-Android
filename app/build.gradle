@@ -76,7 +76,13 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix ".preview"; signingConfig signingConfigs.testKey }
+        debug {
+            applicationIdSuffix ".preview"
+            signingConfig signingConfigs.testKey
+            // Test builds are their own Firebase app (com.shivai.memory.preview).
+            def previewId = serverSetting('FIREBASE_PREVIEW_APP_ID')
+            if (previewId) buildConfigField 'String', 'FIREBASE_APP_ID', "\"${previewId}\""
+        }
         release { if (releaseStore) { signingConfig signingConfigs.release } }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
