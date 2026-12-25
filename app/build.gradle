@@ -64,8 +64,19 @@ android {
             }
         }
     }
+    // Test builds share one fixed test-only key (app/debug.keystore; not a secret, never used
+    // for Play), so a newer test APK installs over an older one, and Google sign-in and
+    // App Check can recognise test builds by its fingerprint.
+    signingConfigs {
+        testKey {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
-        debug { applicationIdSuffix ".preview" }
+        debug { applicationIdSuffix ".preview"; signingConfig signingConfigs.testKey }
         release { if (releaseStore) { signingConfig signingConfigs.release } }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
