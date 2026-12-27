@@ -32,8 +32,9 @@ Then open Actions > "Play release bundle" > Run workflow on branch `release-1.0.
 **Full description:**
 ShivAi turns your conversations into searchable memory, entirely on your phone.
 
-• Works offline. Speech recognition, speaker recognition and note-making run on the device. ShivAi has no internet permission, so recordings and transcripts cannot leave your phone through the app.
-• Hindi, English and Hinglish. Choose the language for each conversation. Hinglish mode writes English work words in English.
+• Private by design. Speech recognition, speaker recognition and note-making run on the device, and recordings and transcripts stay on your phone. The internet is used only for your account, events, sending a conversation by code (end-to-end encrypted) and optional role suggestions.
+• Hindi, English and Hinglish. ShivAi detects the language by itself, and writes Hinglish in Roman letters.
+• Events. Tables, timed shuffles and your next table, plus a list of who you met and where.
 • Knows who spoke. Register the voices of people who agree to it, and ShivAi labels who said what.
 • Key points. Amounts, dates, decisions and tasks are pulled out as notes you can check against the transcript.
 • Search across scripts. Searching "design" also finds डिजाइन.
