@@ -5,6 +5,8 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.*;
@@ -88,7 +90,7 @@ public class MainActivity extends Activity {
     LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setLineSpacing(dp(3),1f);return t;}
     void space(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(1,dp(h)));}
-    Button button(String s,boolean primary,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(primary?0xffffffff:WHITE);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(7),dp(14),dp(7));if(primary){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff3a6ff0,0xff285cd8});g.setCornerRadius(dp(24));b.setBackground(g);}else b.setBackground(shape(0xff181b25,BORDER,24));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());Motion.press(b);return b;}
+    Button button(String s,boolean primary,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(primary?0xffffffff:WHITE);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(7),dp(14),dp(7));if(primary){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff3f78ff,0xff1d3f9e});g.setCornerRadius(dp(28));g.setStroke(dp(1),0x9987afff);b.setBackground(g);}else b.setBackground(shape(0x80101320,0xff323a52,28));b.setStateListAnimator(null);b.setOnClickListener(v->action.run());Motion.press(b);return b;}
     /** A rounded input field in the app's colours (the default underlined box looked unfinished). */
     EditText input(String hint,int type){
         EditText e=new EditText(this);e.setHint(hint);e.setInputType(type);e.setTextColor(WHITE);e.setHintTextColor(0xff7d869c);e.setTextSize(16);
@@ -121,7 +123,7 @@ public class MainActivity extends Activity {
         TextView l=text(line,14,MUTED,false);l.setGravity(Gravity.CENTER);l.setPadding(0,dp(6),0,0);p.addView(l);
     }
     void addButton(LinearLayout parent,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);parent.addView(b,lp);}
-    LinearLayout panel(){LinearLayout c=column();GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{"record".equals(page)?0xe0141826:0xff141826,"record".equals(page)?0xe0101219:CARD});g.setCornerRadius(dp(20));g.setStroke(dp(1),BORDER);c.setBackground(g);c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
+    LinearLayout panel(){LinearLayout c=column();GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{"record".equals(page)?0xcc151a2a:0xff131726,"record".equals(page)?0xcc0b0d14:0xff0b0d14});g.setCornerRadius(dp(22));g.setStroke(dp(1),0xff222a3e);c.setBackground(g);c.setPadding(dp(16),dp(17),dp(16),dp(17));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);body.addView(c,lp);return c;}
     /** The highlighted tab already names the page, so tab pages show no title or subtitle. */
     void header(String t,String sub){}
     void title(String t){body.addView(text(t,24,WHITE,true));}
@@ -140,8 +142,12 @@ public class MainActivity extends Activity {
         TextView brand=text("ShivAi",23,WHITE,true);
         top.addView(brand);
         View fill=new View(this);top.addView(fill,new LinearLayout.LayoutParams(0,1,1));
-        TextView offline=text("●  PRIVATE",11,BLUE,true);offline.setLetterSpacing(.1f);top.addView(offline);root.addView(top);
-        View divider=new View(this);divider.setBackgroundColor(BORDER);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        TextView offline=text("●  Private",12,BLUE,true);offline.setPadding(dp(12),dp(6),dp(12),dp(6));offline.setBackground(shape(0x223a6ff0,0x553a6ff0,20));top.addView(offline);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        if(Server.configured()&&EventsCloud.user()!=null){TextView me=text(initial(),15,WHITE,true);me.setGravity(Gravity.CENTER);
+            GradientDrawable av=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff4a7dff,0xff1b3a9e});av.setShape(GradientDrawable.OVAL);av.setStroke(dp(1),0x9987afff);me.setBackground(av);
+            me.setContentDescription("Your account");me.setOnClickListener(v->go("events"));LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(dp(36),dp(36));alp.leftMargin=dp(10);top.addView(me,alp);}
+        root.addView(top);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setPadding(dp(20),dp(20),dp(20),dp(24));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=row();nav.setPadding(dp(10),dp(8),dp(10),dp(10));nav.setBackgroundColor(recorder?0xe0101219:CARD);
         boolean withEvents=Server.configured();
@@ -164,8 +170,9 @@ public class MainActivity extends Activity {
             sky=new Constellation(this);sky.setId(R.id.record_constellation);
             stage.addView(sky,new FrameLayout.LayoutParams(-1,-1));
             stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
+            edge=new EdgeGlow(this);stage.addView(edge,new FrameLayout.LayoutParams(-1,-1));
             setContentView(stage);
-        }else{sky=null;setContentView(root);}
+        }else{sky=null;edge=null;setContentView(root);}
         Motion.tab(nav,page);
         switch(page){case "events":if(events==null)events=new EventsScreen(this);events.render();break;case "people":peoplePage();break;case "memories":memoriesPage();break;case "settings":settingsPage();break;case "cloud":cloudPage();break;case "grok":comparisonPage(false);break;case "groq":comparisonPage(true);break;default:recordPage();}
         Motion.enter(body);
@@ -174,29 +181,37 @@ public class MainActivity extends Activity {
     EventsScreen events;
     /** The record button breathes while recording. */
     private android.animation.Animator breathing;
-    void pulse(boolean on){if(breathing!=null){breathing.cancel();breathing=null;}if(recordButton instanceof RecordButton)((RecordButton)recordButton).setActive(on);}
+    EdgeGlow edge;
+    void pulse(boolean on){if(breathing!=null){breathing.cancel();breathing=null;}if(recordButton instanceof RecordButton)((RecordButton)recordButton).setActive(on);if(edge!=null)edge.show(on);}
+    /** The signed-in person's first name, or "". */
+    String firstName(){com.google.firebase.auth.FirebaseUser u=Server.configured()?EventsCloud.user():null;String n=u==null?null:u.getDisplayName();
+        if(n==null||n.trim().isEmpty())return "";return n.trim().split("\\s+")[0];}
+    String initial(){String n=firstName();if(n.isEmpty()){com.google.firebase.auth.FirebaseUser u=EventsCloud.user();n=u==null||u.getEmail()==null?"?":u.getEmail();}return n.substring(0,1).toUpperCase(Locale.ROOT);}
+    /** Big light headline whose letters fade from grey-blue to white, top to bottom. */
+    TextView headline(String s,int size){TextView t=text(s,size,WHITE,false);t.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));t.setLineSpacing(0,.95f);t.setLetterSpacing(-.02f);
+        t.addOnLayoutChangeListener((v,l,tp,r,b,ol,ot,or,ob)->{if(b-tp>0)t.getPaint().setShader(new LinearGradient(0,0,0,b-tp,0xff8590aa,0xffffffff,Shader.TileMode.CLAMP));});return t;}
+    /** A small rounded label with a glowing dot. */
+    TextView chip(String s){TextView t=text("●  "+s,12,0xffcfdcf5,false);t.setPadding(dp(12),dp(6),dp(14),dp(6));t.setBackground(shape(0xcc141a2b,0xff2a3450,20));return t;}
     void recordPage(){
         // Keep the primary action reachable even at 320dp wide and with enlarged text.
         android.content.res.Configuration cfg=getResources().getConfiguration();
         boolean compact=cfg.screenWidthDp<360||cfg.screenHeightDp<720||cfg.fontScale>1.2f;
         metNow=column();body.addView(metNow);
         synchronized(seenBefore){for(String[] card:seenBefore)addMetCard(card);}
-        View logoSpace=new View(this);logoSpace.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        // The full-screen backdrop draws the logo on this empty anchor.
-        body.addView(logoSpace,new LinearLayout.LayoutParams(-1,dp(compact?92:150)));
-        sky.setAnchor(logoSpace);
-        TextView first=text("Be here.",compact?24:30,WHITE,false);first.setGravity(Gravity.CENTER);body.addView(first);
-        TextView second=text("Remember later.",compact?27:36,BLUE,false);second.setTypeface(editorial);second.setGravity(Gravity.CENTER);body.addView(second);
+        String who=firstName();
+        TextView hi=headline(who.isEmpty()?"Hi there,":"Hi "+who+",",compact?30:38);hi.setPadding(dp(4),dp(compact?4:14),0,0);body.addView(hi);
+        TextView lead=text("Tap the orb and talk. ShivAi writes it down and remembers who said what.",14,MUTED,false);lead.setPadding(dp(4),dp(6),dp(24),0);body.addView(lead);
         LinearLayout c=column();body.addView(c);c.setGravity(Gravity.CENTER_HORIZONTAL);c.setPadding(0,dp(compact?10:18),0,0);
-        elapsed=text("00:00",compact?34:44,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));elapsed.setGravity(Gravity.CENTER);
+        elapsed=text("00:00",compact?30:38,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));elapsed.setGravity(Gravity.CENTER);
         status=text("Ready to record",14,MUTED,false);status.setGravity(Gravity.CENTER);status.setLetterSpacing(.04f);
         partial=text("Speak one at a time for clearer voice matches.",13,MUTED,false);partial.setGravity(Gravity.CENTER);partial.setPadding(dp(12),dp(10),dp(12),0);
         RecordButton big=new RecordButton(this);recordButton=big;
         big.setOnClickListener(v->{if(busy)stop();else consentRecord();});recordButton.setId(R.id.recorder_start);
         TextView caption=text("",15,WHITE,true);caption.setGravity(Gravity.CENTER);big.setCaption(caption);big.setText("Start recording");
         c.addView(elapsed);c.addView(status);
-        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(dp(compact?150:190),dp(compact?150:190));rlp.topMargin=dp(compact?2:8);rlp.gravity=Gravity.CENTER_HORIZONTAL;c.addView(recordButton,rlp);
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,dp(compact?190:250));rlp.topMargin=dp(compact?0:4);rlp.gravity=Gravity.CENTER_HORIZONTAL;c.addView(recordButton,rlp);
         c.addView(caption);
+        sky.hideMark();sky.setAnchor(recordButton);
         c.addView(partial);
         String mode=TranscriptPolicy.FAST.equals(effectiveSpeechMode())?"Fast":TranscriptPolicy.ACCURATE.equals(effectiveSpeechMode())?"Accurate":"Balanced";
         TextView engine=text("Speech checking: "+mode+"  ›",13,BLUE,true);engine.setGravity(Gravity.CENTER);engine.setPadding(dp(12),dp(12),dp(12),dp(6));
@@ -1491,30 +1506,25 @@ public class MainActivity extends Activity {
     void welcome(){
         if(events==null)events=new EventsScreen(this);
         FrameLayout stage=new FrameLayout(this);
-        GradientDrawable glow=new GradientDrawable();glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);glow.setColors(new int[]{0xff10204a,BG});
-        glow.setGradientRadius(dp(420));glow.setGradientCenter(.5f,.18f);stage.setBackground(glow);
+        stage.setBackgroundColor(0xff000000);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);stage.addView(scroll);
-        root=column();body=column();body.setPadding(dp(24),dp(40),dp(24),dp(28));body.setGravity(Gravity.CENTER_HORIZONTAL);
+        root=column();body=column();body.setPadding(dp(24),dp(28),dp(24),dp(28));body.setGravity(Gravity.CENTER_HORIZONTAL);
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.shivai_mark);logo.setAdjustViewBounds(true);logo.setContentDescription("ShivAi");
-        LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(dp(230),-2);llp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(logo,llp);
-        TextView name=text("ShivAi",34,WHITE,true);name.setGravity(Gravity.CENTER);name.setPadding(0,dp(14),0,0);body.addView(name);
-        TextView tag=text("Be here. Remember later.",19,BLUE,false);tag.setTypeface(editorial);tag.setGravity(Gravity.CENTER);tag.setPadding(0,dp(4),0,dp(22));body.addView(tag);
+        RecordButton orb=new RecordButton(this);orb.decorative();
+        body.addView(orb,new LinearLayout.LayoutParams(-1,dp(260)));
+        TextView pill=chip("ShivAi · Private AI memory");LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-2,-2);plp.gravity=Gravity.CENTER_HORIZONTAL;plp.bottomMargin=dp(16);body.addView(pill,plp);
+        TextView head=headline("Remember every\nconversation",40);head.setGravity(Gravity.CENTER);body.addView(head);
+        TextView tag=text("Records and writes down Hindi, English and Hinglish, knows who said what, and remembers who you met.",14,MUTED,false);
+        tag.setGravity(Gravity.CENTER);tag.setPadding(dp(10),dp(12),dp(10),dp(26));body.addView(tag);
         com.google.firebase.auth.FirebaseUser u=EventsCloud.user();
         if(u!=null&&!u.isEmailVerified()){events.verify(u);}
         else{
-            for(String[] f:new String[][]{{"record","Records and writes down Hindi, English and Hinglish"},{"people","Knows who said what, with their permission"},{"events","Remembers who you met, at which table"}}){
-                LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),dp(12),dp(16),dp(12));r.setBackground(shape(0x99141826,BORDER,16));
-                View i=new View(this);i.setBackground(new NavIcon(f[0],BLUE,getResources().getDisplayMetrics().density));r.addView(i,new LinearLayout.LayoutParams(dp(26),dp(26)));
-                TextView t=text(f[1],15,WHITE,false);t.setPadding(dp(14),0,0,0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);body.addView(r,lp);
-            }
             space(body,14);
             if(GoogleSignIn.available()){
                 Button g=button("Continue with Google",true,()->GoogleSignIn.start(this,x->afterLogin(),m->new AlertDialog.Builder(this).setMessage(m).setPositiveButton("OK",null).show()));
                 g.setTextSize(17);LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(-1,dp(58));body.addView(g,glp);
-                TextView other=text(emailOpen?"Hide email sign-in":"Use email instead",15,BLUE,true);other.setGravity(Gravity.CENTER);other.setPadding(0,dp(16),0,dp(4));
-                other.setOnClickListener(v->{emailOpen=!emailOpen;welcome();});body.addView(other);
+                Button other=button(emailOpen?"Hide email sign-in":"Use email instead",false,()->{emailOpen=!emailOpen;welcome();});
+                other.setTextSize(16);LinearLayout.LayoutParams olp=new LinearLayout.LayoutParams(-1,dp(56));olp.topMargin=dp(12);body.addView(other,olp);
                 if(emailOpen)events.signIn();
             }else events.signIn();
             TextView note=text("Your recordings and voices stay on this phone. The account is for events and sharing.",12,0xff7d869c,false);

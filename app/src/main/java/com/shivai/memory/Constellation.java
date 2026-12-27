@@ -59,6 +59,9 @@ final class Constellation extends View {
             s[4]=random.nextFloat();
         }
     }
+    /** Dust and glow only, without the logo (the record orb takes its place). */
+    private boolean drawMark=true;
+    void hideMark(){drawMark=false;invalidate();}
     void setAnchor(View view){
         anchor=view;
         if(observer!=null&&observer.isAlive())observer.removeOnScrollChangedListener(onScroll);
@@ -109,7 +112,7 @@ final class Constellation extends View {
         if(anchorVisible&&progress<1&&glow!=null){
             c.save();c.clipRect(anchorBox);
             ink.setShader(glow);ink.setAlpha((int)(255*(1-progress)));c.drawRect(anchorBox,ink);ink.setShader(null);
-            if(mark!=null){ink.setAlpha((int)(255*(1-progress)));c.drawBitmap(mark,null,box,ink);}
+            if(mark!=null&&drawMark){ink.setAlpha((int)(255*(1-progress)));c.drawBitmap(mark,null,box,ink);}
             c.restore();
         }
         if(anchorVisible||progress>0){
