@@ -198,8 +198,13 @@ public class MainActivity extends Activity {
         boolean compact=cfg.screenWidthDp<360||cfg.screenHeightDp<720||cfg.fontScale>1.2f;
         metNow=column();body.addView(metNow);
         synchronized(seenBefore){for(String[] card:seenBefore)addMetCard(card);}
+        View logoSpace=new View(this);logoSpace.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // The full-screen backdrop draws the logo and its star dust on this empty anchor;
+        // while recording the dust scatters into the galaxy.
+        body.addView(logoSpace,new LinearLayout.LayoutParams(-1,dp(compact?84:120)));
+        sky.setAnchor(logoSpace);
         String who=firstName();
-        TextView hi=headline(who.isEmpty()?"Hi there,":"Hi "+who+",",compact?30:38);hi.setPadding(dp(4),dp(compact?4:14),0,0);body.addView(hi);
+        TextView hi=headline(who.isEmpty()?"Hi there,":"Hi "+who+",",compact?30:38);hi.setPadding(dp(4),dp(compact?2:6),0,0);body.addView(hi);
         TextView lead=text("Tap the orb and talk. ShivAi writes it down and remembers who said what.",14,MUTED,false);lead.setPadding(dp(4),dp(6),dp(24),0);body.addView(lead);
         LinearLayout c=column();body.addView(c);c.setGravity(Gravity.CENTER_HORIZONTAL);c.setPadding(0,dp(compact?10:18),0,0);
         elapsed=text("00:00",compact?30:38,WHITE,false);elapsed.setTypeface(Typeface.create("sans-serif-light",0));elapsed.setGravity(Gravity.CENTER);
@@ -209,9 +214,8 @@ public class MainActivity extends Activity {
         big.setOnClickListener(v->{if(busy)stop();else consentRecord();});recordButton.setId(R.id.recorder_start);
         TextView caption=text("",15,WHITE,true);caption.setGravity(Gravity.CENTER);big.setCaption(caption);big.setText("Start recording");
         c.addView(elapsed);c.addView(status);
-        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,dp(compact?190:250));rlp.topMargin=dp(compact?0:4);rlp.gravity=Gravity.CENTER_HORIZONTAL;c.addView(recordButton,rlp);
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,dp(compact?180:220));rlp.topMargin=dp(compact?0:4);rlp.gravity=Gravity.CENTER_HORIZONTAL;c.addView(recordButton,rlp);
         c.addView(caption);
-        sky.hideMark();sky.setAnchor(recordButton);
         c.addView(partial);
         String mode=TranscriptPolicy.FAST.equals(effectiveSpeechMode())?"Fast":TranscriptPolicy.ACCURATE.equals(effectiveSpeechMode())?"Accurate":"Balanced";
         TextView engine=text("Speech checking: "+mode+"  ›",13,BLUE,true);engine.setGravity(Gravity.CENTER);engine.setPadding(dp(12),dp(12),dp(12),dp(6));
