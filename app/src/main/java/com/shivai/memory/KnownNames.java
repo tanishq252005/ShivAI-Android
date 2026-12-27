@@ -18,17 +18,26 @@ final class KnownNames {
         return Normalizer.normalize(word==null?"":word,Normalizer.Form.NFD).replaceAll("[\\u200c\\u200d\\u093c]","").toLowerCase(Locale.ROOT);
     }
     static boolean contains(String word){return NAMES.contains(key(word));}
-    /** The one listed name that sounds like this word, written with a capital, or null. */
+    /** The one listed name that sounds like this word, written with a capital, or null.
+     * An "r" that English speech models add after a vowel ("Arditi" for Aditi) is ignored;
+     * a short name then has to sound exactly the same. */
     static String soundsLike(String word){
-        String skeleton=skeleton(word),found=null;
-        if(skeleton.length()<3||contains(word))return null;
+        if(word==null||contains(word))return null;
+        String plain=key(word);if(SoundKey.key(plain).length()<3)return null;
+        String[] forms={plain,plain.replaceAll("(?<=[aeiou])r(?=[^aeiouy])","")};
+        String found=null;
         for(String n:NAMES){
-            if(SoundKey.hindi(n)||!skeleton.equals(skeleton(n)))continue;
-            if(found!=null)return null;found=n;
+            if(SoundKey.hindi(n))continue;
+            String s=skeleton(n);boolean fit=false;
+            for(String f:forms){
+                if(!s.equals(skeleton(f)))continue;
+                // Short names (Pria, Mona can be real) need an exact sound match after dropping the "r".
+                if(s.length()>=3||s.length()==2&&!f.equals(plain)&&SoundKey.key(f).equals(SoundKey.key(n))){fit=true;break;}
+            }
+            if(!fit)continue;
+            if(found!=null&&!found.equals(n))return null;found=n;
         }
         return found==null?null:Character.toUpperCase(found.charAt(0))+found.substring(1);
     }
-    /** Consonants only. Names that differ in more than their vowels are different
-     * names: Nehal is not Neha, Aditya is not Aditi. */
     static String skeleton(String word){return SoundKey.key(key(word)).replaceAll("[aeiouy]","");}
 }

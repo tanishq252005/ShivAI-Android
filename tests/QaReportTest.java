@@ -94,6 +94,8 @@ public final class QaReportTest {
         require("My name is Tanishq.".equals(NameMatch.repair("My name is Tanisk.",people))||"My name is Tanisk.".equals(NameMatch.repair("My name is Tanisk.",people)),"repair stays within one word");
         for(String[] p:new String[][]{{"My name is Rhuel, I will send it.","My name is Rahul, I will send it."}})require(p[1].equals(NameMatch.repair(p[0],Collections.<String>emptyList())),"common name: "+NameMatch.repair(p[0],Collections.<String>emptyList()));
         for(String realName:new String[]{"My name is Nehal.","My name is Mona.","My name is Pria.","Hi, I am Arjune.","I am Aditya.","My name is John.","My name is Zubin.","My name is Raven.","I am Mona."})require(realName.equals(NameMatch.repair(realName,Collections.<String>emptyList())),"real name kept: "+NameMatch.repair(realName,Collections.<String>emptyList()));
+        require("My name is Aditi.".equals(NameMatch.repair("My name is Arditi.",Collections.<String>emptyList())),"an added r is ignored: "+NameMatch.repair("My name is Arditi.",Collections.<String>emptyList()));
+        require("My name is Niha.".equals(NameMatch.repair("My name is Niha.",Collections.<String>emptyList())),"a short unclear name is kept as heard");
         require(!NameMatch.supported("My name is Rhuel.",null,null),"a repaired name stays uncertain");
         require("Send Tanish the file.".equals(NameMatch.repair("Send Tanish the file.",people)),"only introductions are repaired");
         if(failures>0)throw new AssertionError(failures+" QA cases fail");
