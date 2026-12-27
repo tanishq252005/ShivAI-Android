@@ -1530,6 +1530,10 @@ public class MainActivity extends Activity {
             TextView note=text("Your recordings and voices stay on this phone. The account is for events and sharing.",12,0xff7d869c,false);
             note.setGravity(Gravity.CENTER);note.setPadding(dp(8),dp(18),dp(8),0);body.addView(note);
         }
+        if(Build.VERSION.SDK_INT>=35)stage.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+            v.setPadding(edges.left,edges.top,edges.right,edges.bottom);return insets;
+        });
         Motion.enter(body);
         setContentView(stage);
     }

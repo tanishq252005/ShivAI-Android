@@ -46,15 +46,15 @@ final class RecordButton extends Button {
         float on=isEnabled()?1f:.45f;
         float breathe=(float)(.5+.5*Math.sin(phase*2*Math.PI*(active?2:1)));
         // Wide soft light behind everything.
-        fill.setShader(new RadialGradient(cx,cy,room,new int[]{active?0x703f7bff:0x553f7bff,0x183f7bff,0x003f7bff},new float[]{0,.55f,1},Shader.TileMode.CLAMP));
+        fill.setShader(new RadialGradient(cx,cy,room,new int[]{active?0xa03f7bff:0x803f7bff,0x283f7bff,0x003f7bff},new float[]{0,.55f,1},Shader.TileMode.CLAMP));
         fill.setAlpha((int)(255*on*(.8f+.2f*breathe)));c.drawCircle(cx,cy,room,fill);
         // The flare: a flattened glow and a thin bright arc crossing behind the orb.
         c.save();c.scale(1f,.26f,cx,cy+r*.15f);
-        fill.setShader(new RadialGradient(cx,cy+r*.15f,room*.98f,new int[]{0x9987afff,0x403a6ff0,0x003a6ff0},new float[]{0,.45f,1},Shader.TileMode.CLAMP));
+        fill.setShader(new RadialGradient(cx,cy+r*.15f,room*.98f,new int[]{0xdd9cbcff,0x663a6ff0,0x003a6ff0},new float[]{0,.45f,1},Shader.TileMode.CLAMP));
         fill.setAlpha((int)(255*on));c.drawCircle(cx,cy+r*.15f,room*.98f,fill);c.restore();
         oval.set(cx-room*.95f,cy-r*.18f,cx+room*.95f,cy+r*.48f);
         ring.setShader(new LinearGradient(oval.left,0,oval.right,0,new int[]{0x003a6ff0,0xffcfe0ff,0x003a6ff0},null,Shader.TileMode.CLAMP));
-        ring.setAlpha((int)(220*on));c.drawArc(oval,15,150,false,ring);ring.setShader(null);
+        ring.setStrokeWidth(2.4f*d);ring.setAlpha((int)(255*on));c.drawArc(oval,8,164,false,ring);ring.setStrokeWidth(1.6f*d);ring.setShader(null);
         // Rings spreading out from the orb.
         int rings=active?3:2;
         for(int i=0;i<rings;i++){
