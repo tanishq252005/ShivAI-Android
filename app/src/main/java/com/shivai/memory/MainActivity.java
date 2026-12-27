@@ -1513,7 +1513,7 @@ public class MainActivity extends Activity {
         RecordButton orb=new RecordButton(this);orb.decorative();
         body.addView(orb,new LinearLayout.LayoutParams(-1,dp(260)));
         TextView pill=chip("ShivAi · Private AI memory");LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-2,-2);plp.gravity=Gravity.CENTER_HORIZONTAL;plp.bottomMargin=dp(16);body.addView(pill,plp);
-        TextView head=headline("Remember every\nconversation",40);head.setGravity(Gravity.CENTER);body.addView(head);
+        TextView head=headline("Remember every\nconversation",36);head.setGravity(Gravity.CENTER);body.addView(head);
         TextView tag=text("Records and writes down Hindi, English and Hinglish, knows who said what, and remembers who you met.",14,MUTED,false);
         tag.setGravity(Gravity.CENTER);tag.setPadding(dp(10),dp(12),dp(10),dp(26));body.addView(tag);
         com.google.firebase.auth.FirebaseUser u=EventsCloud.user();
