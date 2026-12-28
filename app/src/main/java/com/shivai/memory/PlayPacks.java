@@ -31,6 +31,12 @@ final class PlayPacks {
         return d==null?null:new Source(null,d.getAbsolutePath()+File.separator);
     }
     static boolean ready(Context c,String pack){return find(c,pack)!=null;}
+    /** Whether the pack holds this file (inside the app or on disk). */
+    static boolean has(Source s,String name){
+        if(s==null)return false;
+        if(s.assets!=null){try(InputStream in=s.assets.open(s.dir+name)){return true;}catch(IOException e){return false;}}
+        return new File(s.dir+name).isFile();
+    }
     /** The pack's models folder on disk once Play has installed it, else null. */
     static File folder(Context c,String pack){
         try{

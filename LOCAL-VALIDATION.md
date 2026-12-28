@@ -121,3 +121,19 @@ compare_models.py ran 13 offline models on 120 clips each of Monsoon en-IN, Mons
 
 ## User's test recordings, 0.9.21 (this workspace, sherpa-onnx 2.0.4 on CPU)
 Five public recordings sent for testing, kept out of the repository. Hindi read sentences (three speakers, two at 8 kHz) came out nearly word for word, with occasional errors such as खरगोश written as खरकोंश. Harvard and film English was exact apart from one word. Four words invented from silence and two English remarks routed to Hindi were fixed. Key points: 17 notes on content with nothing to note, now 7.
+
+## Names from known people (Dec 2026)
+
+The app now passes "likely names" to the speech pass: registered voices, then people met at events in the last 30 days (most recent first, at most 60). The English model (Parakeet 110M) listens for them with gentle hotword boosting (modified beam search, score 1.0), and `NameMatch` repairs a misheard introduction to a listed name only when exactly one listed name clearly sounds like it and the heard word is not itself a real name. Ties (Rahul/Rahil) and real names that are not listed are left as heard; a repaired name stays unconfirmed.
+
+Host replay on the ten introduction clips (s1-s4, s7, s8, h1-h4), shipped Parakeet 110M int8, real decodes (`tests/NameMatchTest.java` pins the greedy outputs):
+
+| Setting | Names right | Wrong listed name |
+|---|---|---|
+| No list (before) | 5/10 | 0 |
+| Ordinary event list of 30 names, greedy + repair | 9/10 | 0 |
+| Ordinary event list, boosted + repair | 9/10 | 0 |
+| Event list with near-twins (Rahil, Samar, Nehal, Aditya…), boosted + repair | 8/10 | 0 |
+| Boost score 2.0-3.0 (rejected) | 6-7/10 | 1-2 (Rahul→Rahil, Sameer→Samar) |
+
+Word error rate on all 18 clips with an attendee list: 4.65% boosted vs 5.81% greedy; beam search without names is unchanged (5.81%) and about 1.8x slower on the host. Sameer ("Samuel") is not repaired: two listed names fit. Outsider check: none of 446 common names absent from the list, and none of 19 modern names tested, are renamed to a listed person. 95 popular recent names were added to `KnownNames` for this. Limits: synthetic voices only, one speaker style, small set; real Indian voices are still needed, and names introduced in Hindi script are not boosted (Parakeet is English-only).

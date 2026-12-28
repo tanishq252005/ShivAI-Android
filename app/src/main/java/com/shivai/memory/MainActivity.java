@@ -400,6 +400,18 @@ public class MainActivity extends Activity {
         boolean on=!lockEnabled();getPreferences(MODE_PRIVATE).edit().putBoolean("appLock",on).apply();unlocked=true;applyPrivacyFlag();render();
     }
     private List<String> registeredNames(){List<String> names=new ArrayList<>();for(Store.Person p:store.people())names.add(p.name);return names;}
+    /** Names likely to be spoken: registered voices, then people met at events in the last 30 days
+     * (most recent first), at most 60. They help the speech models and the name repair. */
+    private List<String> likelyNames(){
+        LinkedHashSet<String> out=new LinkedHashSet<>();
+        for(Store.Person p:store.people())if(p.name!=null&&!p.name.trim().isEmpty())out.add(p.name.trim());
+        long since=System.currentTimeMillis()-30L*24*60*60*1000;
+        for(Store.Encounter e:store.encounters(null)){
+            if(out.size()>=60||e.start<since)break;
+            if(e.name!=null&&!e.name.trim().isEmpty())out.add(e.name.trim());
+        }
+        return new ArrayList<>(out);
+    }
     private long ownerId(){return getPreferences(MODE_PRIVATE).getLong("ownerProfile",0);}
     private String ownerName(){long id=ownerId();if(id!=0)for(Store.Person p:store.people())if(p.id==id&&!"shared".equals(p.source))return p.name;return null;}
     private List<MeetingMerge.Line> meetingLines(long id){
@@ -836,7 +848,7 @@ public class MainActivity extends Activity {
             voice=new LocalVoice(this,useSpk);
             recognizer.setWords(true);
             if(running){
-                segments=new SpeechSegments(new File(getCacheDir(),"shivai-speech-"+UUID.randomUUID()),mode);if(useSpk)people=store.people();if(!TranscriptPolicy.FAST.equals(mode))liveWorker=new LiveChecker(this,selected,registeredNames());
+                segments=new SpeechSegments(new File(getCacheDir(),"shivai-speech-"+UUID.randomUUID()),mode);if(useSpk)people=store.people();if(!TranscriptPolicy.FAST.equals(mode))liveWorker=new LiveChecker(this,selected,likelyNames());
                 mic=openMicrophone();
                 mic.startRecording();if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microphone access failed.");
                 if(Build.VERSION.SDK_INT>=29)try{monitor=new MicMonitor(mic,silent->runOnUiThread(()->{if(!destroyed&&busy&&running)status.setText(silent?"Microphone in use by another app":"Recording");}));}
@@ -1071,7 +1083,7 @@ public class MainActivity extends Activity {
                         if(!available||remaining<1000)deferred++;
                         else{
                             try{
-                                if(team==null)team=new SpeechTeam(this,job.language,registeredNames());
+                                if(team==null)team=new SpeechTeam(this,job.language,likelyNames());
                                 remaining=deadline-SystemClock.elapsedRealtime();
                                 if(remaining<1000){deferred++;available=false;}
                                 else{

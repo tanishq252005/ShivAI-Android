@@ -22,3 +22,4 @@ app/src/main/assets/models/*.onnx
 __pycache__/
 # Test-only signing key for preview builds (not a secret; never used for Play).
 !app/debug.keystore
+app/src/main/assets/models/*.vocab

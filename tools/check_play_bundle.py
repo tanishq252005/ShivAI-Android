@@ -16,7 +16,7 @@ def listing(prefix):
     return names
 fail=[]
 CORE=['shruti-encode.onnx','shruti-cached-decode.onnx','shruti-tokens.txt','3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx','silero_vad.onnx','hi-in.zip']
-PACKS={'modelpack':CORE,'english':['parakeet-encoder.int8.onnx','parakeet-tokens.txt','en-in.zip'],'hindi':['indic-hi.int8.onnx','indic-hi-tokens.txt']}
+PACKS={'modelpack':CORE,'english':['parakeet-encoder.int8.onnx','parakeet-tokens.txt','parakeet-bpe.vocab','parakeet-hotwords.txt','en-in.zip'],'hindi':['indic-hi.int8.onnx','indic-hi-tokens.txt']}
 packsize={}
 for p,need in PACKS.items():
     names=listing(p+'-');packsize[p]=sum(size(f) for f in files if f.startswith(p+'-'))

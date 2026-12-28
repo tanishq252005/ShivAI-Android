@@ -59,3 +59,11 @@ for name,expected in PARAKEET[1].items():
     print("Verified" if found==expected else "Unexpected",name,found,path.stat().st_size)
     if found!=expected:wrong.append(name)
 if wrong:raise RuntimeError("Unexpected Parakeet files: "+", ".join(wrong))
+# Name boosting (SpeechTeam): the English model needs a piece list to spell hotwords with,
+# made from its own tokens (longer pieces preferred), and a base hotwords file (empty: the
+# app passes the likely names for each recording).
+toks=[l.rsplit(" ",1)[0] for l in (ROOT/M/"parakeet-tokens.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+vocab="".join(f"{t}\t{-1.0/(len(t.replace(chr(0x2581),''))+1):.4f}\n" for t in toks if not (t.startswith("<") and t.endswith(">")))
+(ROOT/M/"parakeet-bpe.vocab").write_text(vocab,encoding="utf-8")
+(ROOT/M/"parakeet-hotwords.txt").write_text("",encoding="utf-8")
+print("Wrote parakeet-bpe.vocab and parakeet-hotwords.txt for name boosting")

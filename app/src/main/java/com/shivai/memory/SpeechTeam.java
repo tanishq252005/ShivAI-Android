@@ -22,6 +22,8 @@ final class SpeechTeam implements AutoCloseable {
     }
     private final Context context;private final boolean englishOnly,hindiOnly,light;
     private final Collection<String> names;
+    /** Likely names for the English model to listen for ("Rahul/Priya"), or null. */
+    private String hotwords;
     private OfflineRecognizer english,mixed,hindi;private boolean owns,englishMissing;
     private final MixedText.Language language=new MixedText.Language();
     /** @param names registered people, to recognise a slightly misheard introduction */
@@ -50,11 +52,20 @@ final class SpeechTeam implements AutoCloseable {
     }
     /** Shruti-only mode, used when a language pack is missing or memory is short. */
     boolean reduced(){return english==null&&hindi==null;}
-    private OfflineRecognizer open(OfflineModelConfig model,String tokens,android.content.res.AssetManager assets){
+    private OfflineRecognizer open(OfflineModelConfig model,String tokens,android.content.res.AssetManager assets){return open(model,tokens,assets,null);}
+    private OfflineRecognizer open(OfflineModelConfig model,String tokens,android.content.res.AssetManager assets,PlayPacks.Source boost){
         model.setTokens(tokens);model.setNumThreads(Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1)));model.setProvider("cpu");model.setDebug(false);
         OfflineRecognizerConfig config=new OfflineRecognizerConfig();config.setModelConfig(model);config.setDecodingMethod("greedy_search");
+        if(boost!=null){
+            // Listen a little harder for names the phone already knows. Gentle on purpose:
+            // stronger boosting turned Rahul into Rahil when both were listed.
+            model.setModelingUnit("bpe");model.setBpeVocab(boost.dir+"parakeet-bpe.vocab");
+            config.setDecodingMethod("modified_beam_search");config.setMaxActivePaths(4);
+            config.setHotwordsFile(boost.dir+"parakeet-hotwords.txt");config.setHotwordsScore(1.0f);
+        }
         return new OfflineRecognizer(assets,config);
     }
+
     private void hindi(){
         PlayPacks.Source s=PlayPacks.find(context,PlayPacks.HINDI);if(s==null)return;
         OfflineNemoEncDecCtcModelConfig n=new OfflineNemoEncDecCtcModelConfig();n.setModel(s.dir+"indic-hi.int8.onnx");
@@ -66,12 +77,14 @@ final class SpeechTeam implements AutoCloseable {
             if(s==null){englishMissing=true;return null;}
             OfflineTransducerModelConfig t=new OfflineTransducerModelConfig();
             t.setEncoder(s.dir+"parakeet-encoder.int8.onnx");t.setDecoder(s.dir+"parakeet-decoder.int8.onnx");t.setJoiner(s.dir+"parakeet-joiner.int8.onnx");
-            OfflineModelConfig model=new OfflineModelConfig();model.setTransducer(t);model.setModelType("nemo_transducer");english=open(model,s.dir+"parakeet-tokens.txt",s.assets);
+            OfflineModelConfig model=new OfflineModelConfig();model.setTransducer(t);model.setModelType("nemo_transducer");
+            String hot=NameMatch.hotwords(names);boolean boost=hot!=null&&PlayPacks.has(s,"parakeet-bpe.vocab")&&PlayPacks.has(s,"parakeet-hotwords.txt");
+            english=open(model,s.dir+"parakeet-tokens.txt",s.assets,boost?s:null);hotwords=boost?hot:null;
         }
         return english;
     }
-    private static String run(OfflineRecognizer r,float[] pcm){
-        OfflineStream s=r.createStream();
+    private String run(OfflineRecognizer r,float[] pcm){
+        OfflineStream s=r==english&&hotwords!=null?r.createStream(hotwords):r.createStream();
         try{s.acceptWaveform(pcm,16000);r.decode(s);String t=r.getResult(s).getText();return t==null?"":t.trim().replaceAll("\\s+"," ");}
         finally{s.release();}
     }
