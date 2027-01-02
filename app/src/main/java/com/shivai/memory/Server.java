@@ -13,6 +13,7 @@ import com.google.firebase.ai.type.GenerativeBackend;
 import com.google.firebase.appcheck.AppCheckProviderFactory;
 import com.google.firebase.appcheck.FirebaseAppCheck;
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory;
+import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.Blob;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -26,7 +27,9 @@ import org.json.*;
 /** ShivAi's online features, all on Firebase's free plan:
  * - Who's who: Gemini through Firebase AI Logic (no key inside the app; App Check guards it).
  * - Send by code: an end-to-end encrypted meeting file passed through Firestore,
- *   deleted when picked up and treated as gone after 24 hours.
+ *   deleted when picked up. After 24 hours it can no longer be opened, and the sending
+ *   phone deletes its own unclaimed files the next time it is online. Each file also carries
+ *   expireAt, so a Firestore TTL policy on drops and parts can delete leftovers server-side.
  * Without the Firebase settings all of this is hidden and the app works offline. */
 final class Server {
     private Server(){}
@@ -35,8 +38,12 @@ final class Server {
     static final long LIFETIME_MS=24*3600_000L;
     private static final int PART=900*1024;
     static final class Problem extends IOException{Problem(String m){super(m);}}
+    private static Context app;
+    /** This phone's own code files, by id, with the time each was sent. */
+    private static final String SENT="shivai-sent-codes";
     static boolean configured(){return !BuildConfig.FIREBASE_APP_ID.isEmpty()&&!BuildConfig.FIREBASE_API_KEY.isEmpty();}
     static void start(Context c){
+        app=c.getApplicationContext();
         if(!configured())return;
         try{
             if(FirebaseApp.getApps(c).isEmpty())FirebaseApp.initializeApp(c,new FirebaseOptions.Builder()
@@ -121,10 +128,13 @@ final class Server {
         String me=EventsCloud.uid();if(me==null||!EventsCloud.verified())throw new Problem("Sign in on the Events tab first, and verify your email.");
         FirebaseFirestore db=FirebaseFirestore.getInstance();String id=newId();
         int parts=(sealed.length+PART-1)/PART;
-        WriteBatch b=db.batch();Map<String,Object> head=new HashMap<>();head.put("owner",me);head.put("created",System.currentTimeMillis());head.put("parts",parts);
+        long now=System.currentTimeMillis();Timestamp expires=new Timestamp(new Date(now+LIFETIME_MS));
+        WriteBatch b=db.batch();Map<String,Object> head=new HashMap<>();head.put("owner",me);head.put("created",now);head.put("parts",parts);head.put("expireAt",expires);
         b.set(db.document("drops/"+id),head);
-        for(int i=0;i<parts;i++){Map<String,Object> m=new HashMap<>();m.put("data",Blob.fromBytes(Arrays.copyOfRange(sealed,i*PART,Math.min(sealed.length,(i+1)*PART))));b.set(db.document("drops/"+id+"/parts/"+i),m);}
+        for(int i=0;i<parts;i++){Map<String,Object> m=new HashMap<>();m.put("data",Blob.fromBytes(Arrays.copyOfRange(sealed,i*PART,Math.min(sealed.length,(i+1)*PART))));m.put("expireAt",expires);b.set(db.document("drops/"+id+"/parts/"+i),m);}
         await(b.commit(),"Could not send it. Check the internet connection.");
+        if(app!=null)app.getSharedPreferences(SENT,Context.MODE_PRIVATE).edit().putLong(id,now).apply();
+        sweep();
         return id;
     }
     /** Downloads and then deletes a meeting file. */
@@ -134,15 +144,36 @@ final class Server {
         FirebaseFirestore db=FirebaseFirestore.getInstance();
         DocumentSnapshot head=await(db.document("drops/"+id).get(),"Could not reach the server. Check the internet connection.");
         Object created=head.get("created"),parts=head.get("parts");
-        if(!head.exists()||!(created instanceof Number)||!(parts instanceof Number)||System.currentTimeMillis()-((Number)created).longValue()>LIFETIME_MS)
+        if(!head.exists()||!(created instanceof Number)||!(parts instanceof Number)||System.currentTimeMillis()-((Number)created).longValue()>LIFETIME_MS){
+            if(head.exists())deleteDrop(db,id);
             throw new Problem("Not found. The code may be wrong, or older than 24 hours.");
+        }
         int n=Math.min(8,((Number)parts).intValue());ByteArrayOutputStream out=new ByteArrayOutputStream();
         for(int i=0;i<n;i++){
             Object data=await(db.document("drops/"+id+"/parts/"+i).get(),"Could not download it. Try again.").get("data");
             if(!(data instanceof Blob))throw new Problem("The meeting file is incomplete. Ask for a new code.");
             byte[] chunk=((Blob)data).toBytes();out.write(chunk,0,chunk.length);
         }
-        WriteBatch b=db.batch();for(int i=0;i<n;i++)b.delete(db.document("drops/"+id+"/parts/"+i));b.delete(db.document("drops/"+id));b.commit();
+        deleteDrop(db,id);sweep();
         return out.toByteArray();
+    }
+    /** Deletes a code file and all its parts (deleting a part that is not there is harmless). */
+    private static com.google.android.gms.tasks.Task<Void> deleteDrop(FirebaseFirestore db,String id){
+        WriteBatch b=db.batch();for(int i=0;i<8;i++)b.delete(db.document("drops/"+id+"/parts/"+i));b.delete(db.document("drops/"+id));return b.commit();
+    }
+    /** Deletes this phone's own code files that nobody picked up within 24 hours.
+     * Runs in the background; an id stays on the list until its deletion succeeds. */
+    static void sweep(){
+        if(app==null||!configured()||EventsCloud.uid()==null||!EventsCloud.verified())return;
+        try{
+            android.content.SharedPreferences p=app.getSharedPreferences(SENT,Context.MODE_PRIVATE);long now=System.currentTimeMillis();
+            FirebaseFirestore db=FirebaseFirestore.getInstance();
+            for(Map.Entry<String,?> e:new HashMap<>(p.getAll()).entrySet()){
+                final String id=e.getKey();
+                if(!(e.getValue() instanceof Long)||!id.matches("[a-km-np-z2-9]{16}")){p.edit().remove(id).apply();continue;}
+                if(now-(Long)e.getValue()<LIFETIME_MS)continue;
+                deleteDrop(db,id).addOnSuccessListener(x->p.edit().remove(id).apply());
+            }
+        }catch(RuntimeException e){android.util.Log.w("ShivAi","Old codes will be removed next time");}
     }
 }

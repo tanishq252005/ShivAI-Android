@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         try{editorial=Typeface.createFromAsset(getAssets(),"EditorialItalic.ttf");}catch(RuntimeException e){editorial=Typeface.create("serif",Typeface.ITALIC);}
         // The developer test labs stay hidden; the ShivAi server has its own switch.
-        onlineTools=false;Server.start(this);
+        onlineTools=false;Server.start(this);executor.execute(Server::sweep);
         // Automated UI tests of test builds may skip the sign-in screen; real builds never can.
         skipLogin=BuildConfig.DEBUG&&getIntent()!=null&&getIntent().getBooleanExtra("shivai_test_skip_login",false);
         store=new Store(this);store.recoverInterrupted();
@@ -1550,7 +1550,7 @@ public class MainActivity extends Activity {
 
         section("Privacy and safety");
         LinearLayout p=panel();p.setPadding(dp(14),dp(6),dp(14),dp(6));
-        settingRow(p,"How your data is kept","",()->info("Private by design",!onlineTools?(Server.configured()?"Recording, audio and voice profiles never leave the phone. Words leave the phone only when you choose Who\'s who (sent to Google Gemini through Firebase) or Send by code (locked on this phone first, so no one without the code can read it, and deleted once picked up or after 24 hours). Event profiles and seating are stored in Firebase. ":"Everything stays on this phone. ")+"Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement finishes, expires, is cancelled, or another recording starts."));
+        settingRow(p,"How your data is kept","",()->info("Private by design",!onlineTools?(Server.configured()?"Recording, audio and voice profiles never leave the phone. Words leave the phone only when you choose Who\'s who (sent to Google Gemini through Firebase) or Send by code (locked on this phone first, so no one without the code can read it; deleted once picked up, and a file nobody picks up stops working after 24 hours and is deleted by your phone the next time it is online). Event profiles and seating are stored in Firebase. ":"Everything stays on this phone. ")+"Transcripts stay in app storage. Voice profiles are shared only when you explicitly export an encrypted file. Imported profiles are unverified and cannot be remotely revoked. Names require your confirmation.":"Recording and voice profiles remain local. Internet is used only for explicit non-personal text review or the separate consented speech comparison test. Ordinary recordings and registered voice profiles never leave the phone. Names are tentative; temporary audio expires after five minutes unless refinement is active, and is discarded when refinement finishes, expires, is cancelled, or another recording starts."));
         settingRow(p,"App lock",lockEnabled()?"On":"Off",this::toggleLock);
         settingRow(p,"Create backup","",this::backupDialog);
         settingRow(p,"Restore backup","",this::chooseBackup);
@@ -1565,7 +1565,7 @@ public class MainActivity extends Activity {
             TextView tv=text(token,14,BLUE,true);tv.setTextIsSelectable(true);k.addView(tv);
             addButton(k,button("Copy token",false,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("token",token));toast("Copied");}));}
         TextView wipe=text("Delete all local data",15,0xffff8a8a,true);wipe.setGravity(Gravity.CENTER);wipe.setPadding(0,dp(26),0,dp(8));
-        wipe.setOnClickListener(v->{Runnable r=()->new AlertDialog.Builder(this).setTitle("Delete all conversations and people?").setMessage("This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;refinedCopy=0;for(Store.Memory m:store.memories(""))store.deleteMemory(m.id);for(Store.Person person:store.people())store.deletePerson(person.id);getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();live.clear();render();}).show();r.run();});body.addView(wipe);
+        wipe.setOnClickListener(v->{Runnable r=()->new AlertDialog.Builder(this).setTitle("Delete everything on this phone?").setMessage("Deletes all conversations, voice profiles, notes and the people you met at events from this phone. This cannot be undone.\n\nYour account and anything you already sent to someone stay online; sign out or delete the account on the Events tab.").setNegativeButton("Cancel",null).setPositiveButton("Delete everything",(d,w)->{discardPending();cancelRefine=true;refinedCopy=0;store.wipeAll();getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();live.clear();seenBefore.clear();toast("Everything on this phone was deleted.");render();}).show();r.run();});body.addView(wipe);
     }
     private boolean skipLogin;
     /** Signing in comes first: with Google, or a verified email. */
@@ -1575,7 +1575,7 @@ public class MainActivity extends Activity {
         return u==null||!u.isEmailVerified();
     }
     /** After signing in, out or deleting the account: the app, or the welcome screen again. */
-    void afterLogin(){if(events==null)events=new EventsScreen(this);events.savePendingName();page="record";render();}
+    void afterLogin(){if(events==null)events=new EventsScreen(this);events.savePendingName();executor.execute(Server::sweep);page="record";render();}
     private boolean emailOpen;
     /** The first screen: the logo, what ShivAi does, and Continue with Google. */
     void welcome(){

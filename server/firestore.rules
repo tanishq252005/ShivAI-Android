@@ -11,9 +11,10 @@ service cloud.firestore {
     function host(e) { return isAdmin() && get(/databases/$(database)/documents/events/$(e)).data.createdBy == me(); }
     function inRange(v, lo, hi) { return v is int && v >= lo && v <= hi; }
 
-    // Profiles that tablemates see.
+    // Profiles that tablemates see. One profile at a time, by its id; nobody can list them all.
     match /users/{uid} {
-      allow read: if signedIn();
+      allow get: if signedIn();
+      allow list: if false;
       allow create, update: if signedIn() && me() == uid
         && request.resource.data.keys().hasOnly(['name', 'role', 'organisation', 'about', 'updatedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80

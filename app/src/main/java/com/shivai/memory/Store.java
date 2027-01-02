@@ -195,6 +195,15 @@ final class Store extends SQLiteOpenHelper {
     private static void forget(SQLiteDatabase db){
         try(Cursor c=db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)",null)){c.moveToFirst();}catch(RuntimeException e){android.util.Log.w("ShivAi","Deleted data will be cleared from the log later");}
     }
+    /** Every table that holds a person's data. "Delete all local data" empties each of them. */
+    static final String[] PERSONAL_TABLES={"lines","cloud_reviews","memories","campp_samples","voice_samples","people","encounters","events"};
+    /** Deletes every conversation, voice, review and event record in one transaction, then clears the freed pages. */
+    synchronized void wipeAll(){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{createEventTables(db);for(String t:PERSONAL_TABLES)db.delete(t,null,null);db.setTransactionSuccessful();}finally{db.endTransaction();}
+        forget(db);
+        try{db.execSQL("VACUUM");}catch(RuntimeException e){android.util.Log.w("ShivAi","Deleted pages will be reused later");}
+    }
     synchronized void deletePerson(long id){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{String[] a={String.valueOf(id)};db.delete("voice_samples","person_id=?",a);db.delete("campp_samples","person_id=?",a);db.delete("people","id=?",a);db.setTransactionSuccessful();}finally{db.endTransaction();}forget(db);
     }
