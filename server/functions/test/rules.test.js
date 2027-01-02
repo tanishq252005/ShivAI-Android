@@ -44,3 +44,10 @@ test("admins cannot be written from the app and everything else is denied", () =
   assert.match(block("admins"), /allow write: if false;/);
   assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
 });
+
+test("code files must expire within 48 hours and carry only known fields", () => {
+  const d = block("drops");
+  assert.equal((d.match(/expireAt <= request\.time \+ duration\.value\(48, 'h'\)/g) || []).length, 2);
+  assert.match(d, /hasOnly\(\['owner', 'created', 'parts', 'expireAt'\]\)/);
+  assert.match(d, /hasOnly\(\['data', 'expireAt'\]\)/);
+});

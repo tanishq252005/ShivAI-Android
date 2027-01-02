@@ -126,7 +126,6 @@ public final class OnlineFlow {
         check("Founder".equals(p.role)&&"ShivAi".equals(p.organisation),"profile saved and read back",p.role+"/"+p.organisation);
         refusedTask("editing someone else's profile",FirebaseFirestore.getInstance().document("users/"+eve).set(Collections.singletonMap("name","Hacked")));
         refusedTask("listing every user's profile",FirebaseFirestore.getInstance().collection("users").get());
-        refusedTask("listing all code files",FirebaseFirestore.getInstance().collection("drops").get());
         Map<String,Object> extra=new HashMap<>();extra.put("name","Asha");extra.put("admin",true);
         refusedTask("profile with a field outside the allowed list",FirebaseFirestore.getInstance().document("users/"+asha).set(extra));
         this.<String>refused("non-admin creates an event",(ok,no)->EventsCloud.create(form("Not allowed"),ok,no));
@@ -189,6 +188,9 @@ public final class OnlineFlow {
         signIn(b);byte[] got=Server.download(drop);check(Arrays.equals(got,sealed),"other phone receives the exact file","bytes differ");
         try{Server.download(drop);fail("picked-up file is deleted","could download twice");}catch(Server.Problem x){ok("picked-up file is deleted");}
         refusedTask("listing other people's meeting files",FirebaseFirestore.getInstance().collection("drops").get());
+        Map<String,Object> forever=new HashMap<>();forever.put("owner",EventsCloud.uid());forever.put("created",System.currentTimeMillis());forever.put("parts",1);
+        forever.put("expireAt",new com.google.firebase.Timestamp(new java.util.Date(System.currentTimeMillis()+30L*24*3600_000L)));
+        refusedTask("a code file that never expires",FirebaseFirestore.getInstance().document("drops/abcdefghjkmnpqrs").set(forever));
 
         // 9. Ending the event, then deleting an account.
         signIn(h);this.<Void>call("end event",(ok,no)->EventsCloud.end(id,ok,no));ok("host ends the event");
