@@ -11,6 +11,7 @@ for file in tests/*Test.java; do
 done
 python3 tools/test_ui_gate.py
 python3 tools/test_apk_packages.py
+python3 tools/security_scan.py
 # Recheck archived speaker measurements with the current logic.
 # This is a replay, NOT a new native inference or Android build.
 failed=0

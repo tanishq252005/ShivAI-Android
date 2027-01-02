@@ -125,6 +125,8 @@ public final class OnlineFlow {
         EventsCloud.Profile p=call("read profile",(ok,no)->EventsCloud.profile(asha,ok::ok));
         check("Founder".equals(p.role)&&"ShivAi".equals(p.organisation),"profile saved and read back",p.role+"/"+p.organisation);
         refusedTask("editing someone else's profile",FirebaseFirestore.getInstance().document("users/"+eve).set(Collections.singletonMap("name","Hacked")));
+        refusedTask("listing every user's profile",FirebaseFirestore.getInstance().collection("users").get());
+        refusedTask("listing all code files",FirebaseFirestore.getInstance().collection("drops").get());
         Map<String,Object> extra=new HashMap<>();extra.put("name","Asha");extra.put("admin",true);
         refusedTask("profile with a field outside the allowed list",FirebaseFirestore.getInstance().document("users/"+asha).set(extra));
         this.<String>refused("non-admin creates an event",(ok,no)->EventsCloud.create(form("Not allowed"),ok,no));
