@@ -902,7 +902,7 @@ public class MainActivity extends Activity {
                 final boolean voiceReady=voice.speakerReady();final boolean vadReady=voice.vadReady();
                 recordingSince=System.currentTimeMillis();noticed.clear();seenBefore.clear();
                 runOnUiThread(()->{if(destroyed||!running)return;if(metNow!=null)metNow.removeAllViews();sky.scatter(true);status.setText("Recording");partial.setText(useSpk&&!voiceReady?"Listening • speaker names unavailable":"Listening");recordButton.setText("Stop recording");pulse(true);});
-                pump=new MicPump(mic);long previous=0,lastPreview=0,bytesCaptured=0,passageBytes=0;
+                pump=new MicPump(mic,silent->runOnUiThread(()->{if(!destroyed&&busy&&running)status.setText(silent?"No sound from the microphone. Is a call or another app using it?":"Recording");}));long previous=0,lastPreview=0,bytesCaptured=0,passageBytes=0;
                 while(true){
                     if(!running)pump.stopInput();
                     byte[] buffer=pump.poll();if(buffer==null){if(pump.done&&pump.queue.isEmpty())break;continue;}
@@ -961,7 +961,7 @@ public class MainActivity extends Activity {
                 finishLiveSegment(segments,SpeechSegments.merge(drafts),segmentStart,f,liveWorker,Integer.MAX_VALUE);
                 error=pump.error;if(error==null&&interruptedByPause)error="Recording was interrupted when the app left the foreground. Saved text remains available.";
                 usable=error==null;
-                if(error==null&&monitor!=null&&monitor.everSilenced())error="A call or another app used the microphone for part of this recording, so some speech is missing. Everything heard was saved.";
+                if(error==null&&(monitor!=null&&monitor.everSilenced()||pump.dead.ever()))error="For part of this recording the microphone gave no sound (a call or another app may have used it), so some speech may be missing. Everything heard was saved.";
             }
         }catch(Throwable e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
         finally{
