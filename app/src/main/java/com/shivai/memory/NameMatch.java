@@ -59,6 +59,11 @@ final class NameMatch {
         return out.isEmpty()?null:String.join("/",out);
     }
 
+    /** Every listed Indian first name, for when no person or event is known yet. Listened for
+     * gently (see SpeechTeam): it helps Rahul, Neha and the like without turning Oliver into an Indian name. */
+    static String generic(){return String.join("/",KnownNames.latin());}
+    static final float LIKELY_SCORE=1.0f,GENERIC_SCORE=0.5f;
+
     /* ---------- How alike two names sound, 0 (same) to about 1 (unrelated) ---------- */
     private static final String[][] SPELL={{"ph","f"},{"w","v"},{"kh","k"},{"gh","g"},{"th","t"},{"dh","d"},{"bh","b"},{"sh","s"},{"ch","c"},{"ee","i"},{"oo","u"},{"y","i"},{"z","j"},{"q","k"},{"ck","k"},{"x","ks"}};
     static String sound(String word){

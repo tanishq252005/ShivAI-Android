@@ -233,6 +233,23 @@ public final class PreviewSmoke extends Instrumentation {
         store.wipeAll();
         Log.i("ShivAiSmoke","Backup, wipe and restore verified");
     }
+    /** Same introduction clips, now with an event's attendee list, as the app passes it
+     * (registered voices and people met recently). Reported only; the gate above is unchanged. */
+    private void checkNamesWithAttendees(Context ctx)throws Exception{
+        java.util.List<String> attendees=java.util.Arrays.asList("Rahul Priya Arjun Rohan Neha Aditi Vikram Sameer Anil Deepa Gaurav Isha Jatin Kavita Lalit Manish Nisha Om Pooja Rakesh Sunita Tarun Uma Varun Yogesh Zoya Harish Komal Bhavesh Divya".split(" "));
+        LiveChecker live=new LiveChecker(ctx,Models.EN,attendees);int names=0,right=0,wrong=0;
+        try{
+            for(String corpus:new String[]{"speech-benchmark","speech-held-out"}){
+                for(String row:new String(fixture(corpus+"/references.tsv"),java.nio.charset.StandardCharsets.UTF_8).split("\n")){
+                    String[] f=row.split("\t",-1);if(f.length!=3||f[1].isEmpty())continue;
+                    byte[] clip;try{clip=fixture(corpus+"/"+f[0]+".pcm");}catch(java.io.IOException absent){continue;}
+                    NameDetector.Intro found=NameDetector.find(checkedFixture(ctx,live,"listed-"+f[0]+".pcm",clip));names++;
+                    if(found!=null&&f[1].equalsIgnoreCase(found.name))right++;else if(found!=null)wrong++;
+                }
+            }
+        }finally{live.seal();require(live.await(70000),"Checker did not exit after sealing");}
+        Log.i("ShivAiSmoke","Benchmark with attendee list names="+right+"/"+names+" wrong_names="+wrong);
+    }
     @Override public void onStart() {
         if(online){Bundle r=new Bundle();OnlineFlow f=new OnlineFlow(this);boolean pass=f.runAll();r.putString("stream",f.verdict()+"\n");finish(pass?0:1,r);return;}
         Bundle result = new Bundle();
@@ -438,6 +455,7 @@ public final class PreviewSmoke extends Instrumentation {
             }finally{live.seal();require(live.await(70000),"Checker did not exit after sealing");}
             checkRealSpeech(ctx);
             checkMeeting(ctx);
+            checkNamesWithAttendees(ctx);
             // Report working functions separately from recognition accuracy. The
             // accuracy targets are unchanged and still fail the overall check.
             String functional="\nSHIVAI_FUNCTIONAL_PASS\n";
