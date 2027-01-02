@@ -3,6 +3,11 @@ name: Automatic-language evaluation (no APK)
 # Real public Hindi, Indian English and Hinglish recordings through the app's shipped
 # models and its own automatic-mode decision. Builds no APK and uses no secrets.
 on:
+  # Dispatch works only once this file is on the default branch, so the hardening branch
+  # runs it on pushes that touch the speech decision or this evaluation.
+  push:
+    branches: [production-hardening-1.0.0]
+    paths: ["app/src/main/java/com/shivai/memory/AutoChoice.java", "app/src/main/java/com/shivai/memory/MixedText.java", "app/src/main/java/com/shivai/memory/EnglishWords.java", "tools/auto_eval.py", "tools/AutoReplay.java", ".github/workflows/auto-eval.yml"]
   workflow_dispatch:
     inputs:
       clips:
