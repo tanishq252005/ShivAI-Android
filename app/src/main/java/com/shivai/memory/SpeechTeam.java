@@ -20,15 +20,15 @@ final class SpeechTeam implements AutoCloseable {
         final boolean nameSupported;
         Decoded(String t,String s,boolean n){text=t;second=s;nameSupported=n;}
     }
-    private final Context context;private final boolean englishOnly,hindiOnly,light;
+    private final Context context;private final boolean englishOnly,hindiOnly,light,tight;
     private final Collection<String> names;
     /** Likely names for the English model to listen for ("Rahul/Priya"), or null. */
     private String hotwords;
-    private OfflineRecognizer english,mixed,hindi;private boolean owns,englishMissing;
+    private OfflineRecognizer english,mixed,hindi;private boolean owns,englishMissing,hindiMissing;
     private final MixedText.Language language=new MixedText.Language();
     /** @param names registered people, to recognise a slightly misheard introduction */
     SpeechTeam(Context c,String lang,Collection<String> names)throws IOException{
-        context=c.getApplicationContext();englishOnly=Models.EN.equals(lang);hindiOnly=Models.HI.equals(lang);this.names=names;light=lowMemory(context);
+        context=c.getApplicationContext();englishOnly=Models.EN.equals(lang);hindiOnly=Models.HI.equals(lang);this.names=names;int tier=memoryTier(context);light=tier==LIGHT;tight=tier==TIGHT;
         try{if(!SLOT.tryAcquire(5,TimeUnit.SECONDS))throw new IOException("Speech models are busy");owns=true;}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Interrupted",e);}
         try{
@@ -38,12 +38,13 @@ final class SpeechTeam implements AutoCloseable {
             else{shruti();if(!light)hindi();}
         }catch(RuntimeException | Error e){close();throw e;}
     }
-    /** Phones with little memory use one model for Hindi and Hinglish. */
-    static boolean lowMemory(Context c){
-        ActivityManager manager=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);if(manager==null)return true;
+    static final int LIGHT=MemoryTier.LIGHT,TIGHT=MemoryTier.TIGHT,FULL=MemoryTier.FULL;
+    static int memoryTier(Context c){
+        ActivityManager manager=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);if(manager==null)return LIGHT;
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();manager.getMemoryInfo(info);
-        return manager.isLowRamDevice()||info.totalMem<2_600_000_000L;
+        return MemoryTier.of(manager.isLowRamDevice(),info.totalMem,info.availMem,info.lowMemory);
     }
+    static boolean lowMemory(Context c){return memoryTier(c)==LIGHT;}
     private void shruti(){
         OfflineMoonshineModelConfig m=new OfflineMoonshineModelConfig();
         m.setPreprocessor(DIR+"shruti-preprocess.onnx");m.setEncoder(DIR+"shruti-encode.onnx");
@@ -68,7 +69,8 @@ final class SpeechTeam implements AutoCloseable {
     }
 
     private void hindi(){
-        PlayPacks.Source s=PlayPacks.find(context,PlayPacks.HINDI);if(s==null)return;
+        if(hindi!=null||hindiMissing)return;
+        PlayPacks.Source s=PlayPacks.find(context,PlayPacks.HINDI);if(s==null){hindiMissing=true;return;}
         OfflineNemoEncDecCtcModelConfig n=new OfflineNemoEncDecCtcModelConfig();n.setModel(s.dir+"indic-hi.int8.onnx");
         OfflineModelConfig model=new OfflineModelConfig();model.setNemo(n);hindi=open(model,s.dir+"indic-hi-tokens.txt",s.assets);
     }
@@ -108,13 +110,18 @@ final class SpeechTeam implements AutoCloseable {
             // Hindi setting: the Hindi model alone was more accurate on Hindi speech
             // than any combination, and keeps everything in Hindi script.
             if(hindiOnly){String h=hindi!=null?run(hindi,padded):run(mixed,pcm);return result(MixedText.looped(h)?"":h,null);}
-            String m=run(mixed,pcm),h=hindi==null?"":run(hindi,padded);
-            if(language.english(m,h,position)&&english()!=null){
+            // TIGHT phones keep only one of the Hindi and English models. In a conversation
+            // already learnt to be English, the Hindi model is not needed for every passage.
+            boolean wantHindi=!light&&!(tight&&language.englishConversation());
+            if(wantHindi&&hindi==null&&!hindiMissing){if(tight)dropEnglish();hindi();}
+            String m=run(mixed,pcm),h=hindi==null||!wantHindi?"":run(hindi,padded);
+            final boolean hindiRan=hindi!=null&&wantHindi;
+            if(language.english(m,h,position)){if(tight)dropHindi();if(english()!=null){
                 String e=run(english(),pcm);
                 if(!SoundKey.words(e).isEmpty()&&!MixedText.looped(e))return result(e,null);
-            }
-            if(!light&&hindi!=null&&MixedText.pureHindi(m,h))return result(h,m);
-            return result(MixedText.combine(m,h,light||hindi==null),h.isEmpty()?null:m);
+            }}
+            if(!light&&hindiRan&&MixedText.pureHindi(m,h))return result(h,m);
+            return result(MixedText.combine(m,h,light||!hindiRan),h.isEmpty()?null:m);
         }finally{Arrays.fill(padded,0f);if(pcm!=null)Arrays.fill(pcm,0f);}
     }
     private Decoded result(String text,String other){
@@ -124,6 +131,8 @@ final class SpeechTeam implements AutoCloseable {
         boolean supported=NameMatch.supported(text,other,names)&&fixed.equals(AmountText.repair(text));
         return new Decoded(fixed,other!=null&&MixedText.factsDiffer(fixed,other)?other:null,supported);
     }
+    private void dropHindi(){if(hindi!=null){hindi.release();hindi=null;}}
+    private void dropEnglish(){if(english!=null){english.release();english=null;hotwords=null;}}
     @Override public void close(){
         try{for(OfflineRecognizer r:new OfflineRecognizer[]{english,mixed,hindi})if(r!=null)r.release();}
         finally{english=mixed=hindi=null;if(owns){owns=false;SLOT.release();}}
