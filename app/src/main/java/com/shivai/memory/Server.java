@@ -101,7 +101,8 @@ final class Server {
             if(people!=null)for(int i=0;i<people.length()&&i<60;i++){
                 JSONObject p=people.optJSONObject(i);if(p==null)continue;
                 // A role without words that are really in the conversation is a guess: drop it.
-                if(p.optString("role").trim().isEmpty()||!RoleCheck.supported(p.optString("evidence"),rows))continue;
+                // It must also be said by the person it is about (unless they were only mentioned).
+                if(!RoleCheck.keep(p.optString("speaker"),p.optBoolean("present",true),p.optString("role"),p.optString("evidence"),rows))continue;
                 kept.put(p);
             }
             return kept.toString();
