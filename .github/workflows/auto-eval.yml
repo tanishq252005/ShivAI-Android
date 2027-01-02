@@ -1,0 +1,35 @@
+name: Automatic-language evaluation (no APK)
+
+# Real public Hindi, Indian English and Hinglish recordings through the app's shipped
+# models and its own automatic-mode decision. Builds no APK and uses no secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      clips:
+        description: Clips per language
+        default: "40"
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install --break-system-packages -q sherpa-onnx==2.0.4 numpy
+      - run: python3 tools/fetch_voice_models.py
+      - run: python3 -u tools/auto_eval.py decode /tmp/decoded.tsv ${{ inputs.clips || '40' }}
+      - run: |
+          mkdir -p /tmp/c
+          javac -encoding UTF-8 -d /tmp/c app/src/main/java/com/shivai/memory/{AutoChoice,MixedText,SoundKey,EnglishWords,CriticalFacts,AmountText,NameMatch,NameDetector,KnownNames,Roman}.java tools/AutoReplay.java
+          java -cp /tmp/c com.shivai.memory.AutoReplay /tmp/decoded.tsv /tmp/app.tsv
+      - run: python3 tools/auto_eval.py score /tmp/decoded.tsv /tmp/app.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auto-eval
+          path: /tmp/*.tsv
+          retention-days: 14

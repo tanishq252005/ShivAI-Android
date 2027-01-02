@@ -115,18 +115,15 @@ final class SpeechTeam implements AutoCloseable {
             boolean wantHindi=!light&&!(tight&&language.englishConversation());
             if(wantHindi&&hindi==null&&!hindiMissing){if(tight)dropEnglish();hindi();}
             String m=run(mixed,pcm),h=hindi==null||!wantHindi?"":run(hindi,padded);
-            final boolean hindiRan=hindi!=null&&wantHindi;
-            if(language.english(m,h,position)){if(tight)dropHindi();if(english()!=null){
-                String e=run(english(),pcm);
-                if(!SoundKey.words(e).isEmpty()&&!MixedText.looped(e))return result(e,null);
-            }}
-            if(!light&&hindiRan&&MixedText.pureHindi(m,h))return result(h,m);
-            return result(MixedText.combine(m,h,light||!hindiRan),h.isEmpty()?null:m);
+            final boolean hindiRan=hindi!=null&&wantHindi;final float[] clip=pcm;
+            String[] kept=AutoChoice.pick(language,position,m,h,hindiRan,light,()->{
+                if(tight)dropHindi();OfflineRecognizer e=english();return e==null?null:run(e,clip);});
+            return result(kept[0],kept[1]);
         }finally{Arrays.fill(padded,0f);if(pcm!=null)Arrays.fill(pcm,0f);}
     }
     private Decoded result(String text,String other){
         if(!englishOnly&&!hindiOnly)text=EnglishWords.normalise(text);
-        String fixed=AmountText.repair(NameMatch.repair(text,names));
+        String fixed=AutoChoice.finish(text,names);
                 // A repaired name is a guess: keep it unconfirmed.
         boolean supported=NameMatch.supported(text,other,names)&&fixed.equals(AmountText.repair(text));
         return new Decoded(fixed,other!=null&&MixedText.factsDiffer(fixed,other)?other:null,supported);
