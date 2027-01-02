@@ -252,6 +252,15 @@ final class Store extends SQLiteOpenHelper {
         sql+=" GROUP BY m.id ORDER BY m.date DESC";
         try(Cursor c=getReadableDatabase().rawQuery(sql,args)){while(c.moveToNext()){Memory m=new Memory(c.getLong(0),c.getLong(1),c.getString(2),c.getInt(3),c.getString(4));m.state=c.getString(5);out.add(m);}}return out;
     }
+    /** For a memory card: up to three speaker names (most lines first) and the opening words. */
+    synchronized String[] preview(long id){
+        StringBuilder who=new StringBuilder();String first="";String[] a={String.valueOf(id)};
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT name FROM lines WHERE memory_id=? AND name IS NOT NULL AND name<>'Unknown speaker' GROUP BY name ORDER BY COUNT(*) DESC LIMIT 3",a)){
+            while(c.moveToNext()){if(who.length()>0)who.append(", ");who.append(c.getString(0));}}
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT text FROM lines WHERE memory_id=? AND TRIM(text)<>'' ORDER BY CASE WHEN segment_index<0 THEN id ELSE segment_index END,id LIMIT 1",a)){
+            if(c.moveToNext())first=c.getString(0).trim();}
+        return new String[]{who.toString(),first};
+    }
     static String engineLabel(String engine){return "vosk".equals(engine)?"Live draft only":engine!=null&&engine.contains("mixed")?"Partly checked":"Checked on this phone";}
     /** Events this phone joined, and who sat at its owner's table in each round. */
     private static void createEventTables(SQLiteDatabase db){
@@ -310,6 +319,7 @@ final class Store extends SQLiteOpenHelper {
     synchronized void saveRoles(long id,String json){ContentValues v=new ContentValues();v.put("roles",json);getWritableDatabase().update("memories",v,"id=?",new String[]{String.valueOf(id)});}
     synchronized String roles(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT roles FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):null;}}
     synchronized String memoryLanguage(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT language FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):Models.EN;}}
+    synchronized long memoryDate(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT date FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getLong(0):0;}}
     synchronized String memoryEngine(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT engine FROM memories WHERE id=?",new String[]{String.valueOf(id)})){return c.moveToFirst()?c.getString(0):"vosk";}}
     synchronized List<Line> lines(long id){
         List<Line> out=new ArrayList<>();

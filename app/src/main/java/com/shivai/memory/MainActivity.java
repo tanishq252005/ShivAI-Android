@@ -192,6 +192,26 @@ public class MainActivity extends Activity {
         t.addOnLayoutChangeListener((v,l,tp,r,b,ol,ot,or,ob)->{if(b-tp>0)t.getPaint().setShader(new LinearGradient(0,0,0,b-tp,0xff8590aa,0xffffffff,Shader.TileMode.CLAMP));});return t;}
     /** A small rounded label with a glowing dot. */
     TextView chip(String s){TextView t=text("●  "+s,12,0xffcfdcf5,false);t.setPadding(dp(12),dp(6),dp(14),dp(6));t.setBackground(shape(0xcc141a2b,0xff2a3450,20));return t;}
+    /** A round badge with the person's first letter, in the app's blue. */
+    TextView avatar(String name,int size){String n=name==null?"":name.trim();TextView t=text(n.isEmpty()?"?":n.substring(0,1).toUpperCase(Locale.ROOT),Math.max(12,size*2/5),0xffffffff,true);
+        t.setGravity(Gravity.CENTER);t.setLineSpacing(0,1f);t.setIncludeFontPadding(false);
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff4a7dff,0xff1b3a9e});g.setShape(GradientDrawable.OVAL);g.setStroke(dp(1),0x9987afff);t.setBackground(g);
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return t;}
+    /** A smaller pill button for actions inside a card. */
+    Button small(String s,boolean primary,Runnable action){Button b=button(s,primary,action);b.setTextSize(13);b.setMinHeight(dp(40));b.setMinimumHeight(dp(40));b.setPadding(dp(12),0,dp(12),0);return b;}
+    /** A thin line between rows inside a card. */
+    /** A two- or three-way switch in one rounded track; the chosen part glows blue. */
+    LinearLayout segments(String[] labels,int chosen,java.util.function.IntConsumer pick){
+        LinearLayout track=row();track.setBackground(shape(0xff0b0d13,BORDER,26));track.setPadding(dp(4),dp(4),dp(4),dp(4));
+        for(int i=0;i<labels.length;i++){final int at=i;boolean on=i==chosen;
+            TextView t=text(labels[i],14,on?0xffffffff:MUTED,on);t.setGravity(Gravity.CENTER);
+            if(on){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff3f78ff,0xff1d3f9e});g.setCornerRadius(dp(22));g.setStroke(dp(1),0x9987afff);t.setBackground(g);}
+            else{t.setOnClickListener(v->pick.accept(at));Motion.press(t);}
+            t.setSelected(on);t.setContentDescription(labels[i]+(on?", selected":""));
+            track.addView(t,new LinearLayout.LayoutParams(0,dp(42),1));}
+        return track;
+    }
+    void divider(LinearLayout parent){View line=new View(this);line.setBackgroundColor(0xff1d2231);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
     void recordPage(){
         // Keep the primary action reachable even at 320dp wide and with enlarged text.
         android.content.res.Configuration cfg=getResources().getConfiguration();
@@ -227,7 +247,7 @@ public class MainActivity extends Activity {
         if(refining){LinearLayout progress=panel();progress.addView(text("Checking speech on device",16,BLUE,true));refineStatus=text(refineProgress,14,MUTED,false);progress.addView(refineStatus);if(!cancelRefine)addButton(progress,button("Cancel refinement",false,()->{cancelRefine=true;render();}));}
     }
     void selectEngine(){
-        String[] modes={"Balanced · live priority checks","Accurate · local refinement during recording + final check","Fast — Vosk only"};
+        String[] modes={"Balanced · checks names, numbers and dates as you talk","Accurate · checks every line on this phone, a little slower","Fast · quick draft only, nothing checked"};
         String[] values={TranscriptPolicy.BALANCED,TranscriptPolicy.ACCURATE,TranscriptPolicy.FAST};
         new AlertDialog.Builder(this).setTitle("Speech engine").setSingleChoiceItems(modes,Arrays.asList(values).indexOf(speechMode),(d,i)->{
             speechMode=values[i];getPreferences(MODE_PRIVATE).edit().putString("speechMode",speechMode).apply();d.dismiss();render();
@@ -303,7 +323,7 @@ public class MainActivity extends Activity {
         List<Store.Encounter> met=store.encounters("");
         if(!met.isEmpty()){
             LinearLayout p=panel();p.addView(text("People you met",19,WHITE,true));
-            EditText find=new EditText(this);find.setHint("Search a name");find.setSingleLine();find.setTextColor(WHITE);find.setHintTextColor(MUTED);p.addView(find);
+            EditText find=input("Search a name",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);addInput(p,find);
             LinearLayout list=column();p.addView(list);metRows(list,met.subList(0,Math.min(met.size(),20)),false);
             find.addTextChangedListener(new android.text.TextWatcher(){
                 public void beforeTextChanged(CharSequence x,int a,int b,int c){}public void onTextChanged(CharSequence x,int a,int b,int c){}
@@ -312,7 +332,33 @@ public class MainActivity extends Activity {
         }
         List<Store.Person> persons=store.people();
         if(persons.isEmpty())emptyState("people","No voices yet","Register a person's voice, with their permission, and ShivAi will show who said what.");
-        for(Store.Person person:persons){LinearLayout p=panel();p.addView(text(person.name,20,WHITE,true));p.addView(text("Profile #"+person.id+("shared".equals(person.source)?" · shared, unverified":""),12,MUTED,false));p.addView(text(person.samples.isEmpty()?"Re-register this voice for CAM++":person.samples.size()+" CAM++ voice sample"+(person.samples.size()==1?"":"s")+" stored on this phone"+(person.samples.size()<2?" · Add more clear samples for reliable suggestions.":""),14,MUTED,false));if(!"shared".equals(person.source)&&!person.samples.isEmpty()){boolean me=person.id==ownerId();if(me)p.addView(text("This is you · used when combining phones",14,BLUE,true));addButton(p,button(me?"This is not me":"This is me",false,()->{getPreferences(MODE_PRIVATE).edit().putLong("ownerProfile",me?0:person.id).apply();render();}));}addButton(p,button("Add another sample",true,()->enrollDialog(person)));if(!person.samples.isEmpty()&&!"shared".equals(person.source))addButton(p,button("Share encrypted profile",false,()->exportProfile(person)));addButton(p,button("Delete voice profile",false,()->new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;if(person.id==ownerId())getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();store.deletePerson(person.id);render();}).show()));}
+        if(!persons.isEmpty()&&ownerId()==0){TextView hint=text("Tip: tap ⋯ on your own card and choose “This is me”, so combined recordings know which voice is yours.",13,MUTED,false);hint.setPadding(dp(4),dp(16),dp(4),0);body.addView(hint);}
+        for(Store.Person person:persons)personCard(person);
+    }
+    /** One registered voice: who, how many samples, and the two common actions; the rest sits under ⋯. */
+    void personCard(Store.Person person){
+        boolean shared="shared".equals(person.source);int n=person.samples.size();boolean me=!shared&&n>0&&person.id==ownerId();
+        LinearLayout p=panel();LinearLayout head=row();p.addView(head);
+        head.addView(avatar(person.name,44),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout words=column();words.setPadding(dp(12),0,dp(4),0);head.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        words.addView(text(person.name,18,WHITE,true));
+        words.addView(text((me?"You · ":"")+(n==0?"Needs a new voice sample":n+" voice sample"+(n==1?"":"s")+" on this phone")+(shared?" · shared, not verified":""),13,me?BLUE:MUTED,me));
+        TextView more=text("⋯",24,MUTED,true);more.setGravity(Gravity.CENTER);more.setContentDescription("More for "+person.name);
+        more.setOnClickListener(v->personMenu(v,person,shared,me));Motion.press(more);head.addView(more,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        if(n<2){TextView tip=text(n==0?"Saved by an older version. Record a new sample so ShivAi can suggest this voice again.":"Add one or two more clear samples for reliable suggestions.",13,0xffa9c2ff,false);tip.setPadding(dp(2),dp(12),0,0);p.addView(tip);}
+        LinearLayout actions=row();actions.setPadding(0,dp(14),0,0);p.addView(actions);
+        actions.addView(small("Add a sample",n<2,()->enrollDialog(person)),new LinearLayout.LayoutParams(0,dp(40),1));
+        if(!shared&&n>0){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),1);lp.leftMargin=dp(10);actions.addView(small("Share",false,()->exportProfile(person)),lp);}
+    }
+    void personMenu(View anchor,Store.Person person,boolean shared,boolean me){
+        PopupMenu m=new PopupMenu(this,anchor);
+        if(!shared&&!person.samples.isEmpty())m.getMenu().add(0,1,0,me?"This is not me":"This is me");
+        m.getMenu().add(0,2,1,"Delete voice profile");
+        m.setOnMenuItemClickListener(item->{
+            if(item.getItemId()==1){getPreferences(MODE_PRIVATE).edit().putLong("ownerProfile",me?0:person.id).apply();render();}
+            else new AlertDialog.Builder(this).setTitle("Delete "+person.name+"?").setMessage("Voice features will be deleted; names in past transcripts remain.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{discardPending();cancelRefine=true;if(person.id==ownerId())getPreferences(MODE_PRIVATE).edit().remove("ownerProfile").apply();store.deletePerson(person.id);render();}).show();
+            return true;});
+        m.show();
     }
     private EditText passwordField(String hint){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine();e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);return e;}
     private void backupDialog(){
@@ -1232,29 +1278,40 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(-2,dp(50));glp.leftMargin=dp(8);bar.addView(go,glp);body.addView(bar);
         renderMemoryRows(body,store.memories(""));
     }
-    void showMemoryList(String q){render();body.removeAllViews();title(q.isEmpty()?"All conversations":"“"+q+"”");addButton(body,button("Back to memories",false,this::render));if(!q.trim().isEmpty())metRows(body,store.encounters(q),true);renderMemoryRows(body,store.memories(q));}
+    void showMemoryList(String q){render();body.removeAllViews();TextView back=text("‹  Memories",15,BLUE,true);back.setPadding(0,dp(2),dp(16),dp(10));back.setContentDescription("Back to memories");back.setOnClickListener(v->render());Motion.press(back);LinearLayout backRow=row();backRow.addView(back);body.addView(backRow);title(q.isEmpty()?"All conversations":"“"+q+"”");if(!q.trim().isEmpty())metRows(body,store.encounters(q),true);renderMemoryRows(body,store.memories(q));}
     /** Each meeting: who, their role, the event and table, when, and the recording of that time. */
     void metRows(LinearLayout parent,List<Store.Encounter> met,boolean ownPanel){
         if(met.isEmpty())return;
         LinearLayout box=ownPanel?panel():parent;
         if(ownPanel)box.addView(text("Met at events",17,WHITE,true));
         java.text.DateFormat f=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
+        boolean first=true;
         for(Store.Encounter e:met){
-            space(box,10);box.addView(text(e.name,16,WHITE,true));
-            if(!e.about().isEmpty())box.addView(text(e.about(),14,BLUE,true));
-            box.addView(text(e.where()+" · "+f.format(new Date(e.start)),13,MUTED,false));
+            if(!first||ownPanel&&box.getChildCount()>0)divider(box);first=false;
             long memory=store.memoryDuring(e.start,e.end);
-            if(memory>0)addButton(box,button("Open the recording from then",false,()->showMemory(memory)));
+            LinearLayout r=row();r.setPadding(0,dp(12),0,dp(12));r.setMinimumHeight(dp(56));
+            r.addView(avatar(e.name,38),new LinearLayout.LayoutParams(dp(38),dp(38)));
+            LinearLayout w=column();w.setPadding(dp(12),0,dp(6),0);r.addView(w,new LinearLayout.LayoutParams(0,-2,1));
+            w.addView(text(e.name,16,WHITE,true));
+            if(!e.about().isEmpty())w.addView(text(e.about(),13,BLUE,true));
+            w.addView(text(e.where()+" · "+f.format(new Date(e.start)),12,MUTED,false));
+            if(memory>0){r.addView(text("Recording ›",13,BLUE,true));r.setClickable(true);r.setFocusable(true);
+                r.setContentDescription("Open the recording with "+e.name);r.setOnClickListener(v->showMemory(memory));Motion.press(r);}
+            box.addView(r,new LinearLayout.LayoutParams(-1,-2));
         }
     }
     void renderMemoryRows(LinearLayout parent,List<Store.Memory> memories){
         if(memories.isEmpty()){if(parent==body)emptyState("memories","No conversations yet","Record a conversation and it appears here, searchable by name or words.");else{LinearLayout c=panel();c.addView(text("No conversations found",16,MUTED,false));}}
+        int shown=0;
         for(Store.Memory m:memories){
             // The whole card opens the conversation.
             LinearLayout c=panel();LinearLayout r=row();c.addView(r);
             LinearLayout words=column();r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-            words.addView(text(dateFormat.format(new Date(m.date)),16,WHITE,true));
-            words.addView(text(m.count+(m.count==1?" line":" lines")+("interrupted".equals(m.state)?" · recovered after an interruption":""),13,MUTED,false));
+            String[] pv=shown++<60?store.preview(m.id):new String[]{"",""};
+            words.addView(text(dateFormat.format(new Date(m.date))+" · "+m.count+(m.count==1?" line":" lines"),12,MUTED,false));
+            words.addView(text(pv[0].isEmpty()?"Conversation":pv[0],17,WHITE,true));
+            if(!pv[1].isEmpty()){TextView q=text("“"+pv[1]+"”",14,0xffc3cad9,false);q.setMaxLines(2);q.setEllipsize(android.text.TextUtils.TruncateAt.END);q.setPadding(0,dp(4),0,0);words.addView(q);}
+            if("interrupted".equals(m.state))words.addView(text("Recovered after an interruption",12,0xffffc27a,false));
             r.addView(text("›",24,0xff7d869c,false));
             c.setClickable(true);c.setFocusable(true);c.setContentDescription("Open conversation from "+dateFormat.format(new Date(m.date)));
             c.setOnClickListener(v->{transcriptMode=false;showMemory(m.id);});Motion.press(c);
@@ -1318,7 +1375,11 @@ public class MainActivity extends Activity {
     void showMemory(long id){
         openMemory=id;page="memories";render();viewingMemory=true;body.removeAllViews();
         header(transcriptMode?"Full transcript":"Conversation notes",(transcriptMode?"Recognized words with speaker labels. ":"Selected key points, possible actions and decisions. ")+Store.engineLabel(store.memoryEngine(id))+" transcription.");
-        addButton(body,button("Back to memories",false,this::render));
+        TextView back=text("‹  Memories",15,BLUE,true);back.setPadding(0,dp(2),dp(16),dp(10));back.setContentDescription("Back to memories");back.setOnClickListener(v->render());Motion.press(back);
+        LinearLayout backRow=row();backRow.addView(back);body.addView(backRow);
+        String[] pv=store.preview(id);long when=store.memoryDate(id);
+        body.addView(text(pv[0].isEmpty()?"Conversation":pv[0],24,WHITE,true));
+        TextView meta=text((when>0?dateFormat.format(new Date(when))+" · ":"")+Store.engineLabel(store.memoryEngine(id)),13,MUTED,false);meta.setPadding(0,dp(4),0,0);body.addView(meta);
         if(pending!=null&&pending.memoryId==id){
             LinearLayout refine=panel();refine.addView(text("Draft ready",17,BLUE,true));refine.addView(text("Your notes are saved. Offline refinement checks "+(TranscriptPolicy.BALANCED.equals(pending.segments.mode)?"up to three priority speech segments":"remaining retained speech")+". Original words and manual edits are preserved. Until you start, audio is kept for five minutes; once started, until checking finishes.",14,MUTED,false));
             addButton(refine,button(pending.started?"Continue refinement":"Refine transcript",true,this::refinePending));
@@ -1327,10 +1388,7 @@ public class MainActivity extends Activity {
             LinearLayout refine=panel();refine.addView(text(cancelRefine?"Cancelling refinement…":"Refining locally…",17,BLUE,true));refineStatus=text(refineProgress,15,WHITE,false);refine.addView(refineStatus);refine.addView(text("You can lock the phone or use other apps. Long recordings can take a while; plug in if the battery is low. Your original notes remain available.",14,MUTED,false));
             if(!cancelRefine)addButton(refine,button("Cancel refinement",false,()->{cancelRefine=true;showMemory(id);}));
         }else if(refinedSource==id&&refinedCopy>0)addButton(body,button("Open refined copy",true,()->showMemory(refinedCopy)));
-        LinearLayout tabs=row();space(body,12);
-        Button key=button("Key points",!transcriptMode,()->{transcriptMode=false;showMemory(id);});
-        Button raw=button("Full transcript",transcriptMode,()->{transcriptMode=true;showMemory(id);});
-        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(48),1);left.rightMargin=dp(6);tabs.addView(key,left);tabs.addView(raw,new LinearLayout.LayoutParams(0,dp(48),1));body.addView(tabs);
+        space(body,16);body.addView(segments(new String[]{"Key points","Full transcript"},transcriptMode?1:0,i->{transcriptMode=i==1;showMemory(id);}));
         List<Store.Line> lines=store.lines(id);LinearLayout c=panel();
         if(transcriptMode){
             Map<String,List<SpeakerReview.Passage>> groups=new LinkedHashMap<>();
@@ -1386,9 +1444,10 @@ public class MainActivity extends Activity {
         if(!lines.isEmpty()&&!(refining&&refinementSource==id)){
             LinearLayout phones=panel();phones.addView(text("Recorded on several phones?",17,WHITE,true));space(phones,5);
             phones.addView(text("Combine them into one conversation. Each phone recognises its own owner best.",14,MUTED,false));
-            addButton(phones,button("Combine with another phone",false,()->chooseMeeting(id)));
-            addButton(phones,button("Send to another phone",false,()->shareMeeting(id)));
-            if(Server.configured())addButton(phones,button("Combine using a code",false,()->meetingCodeDialog(id)));
+            space(phones,6);
+            settingRow(phones,"Combine with another phone","",()->chooseMeeting(id));
+            settingRow(phones,"Send to another phone","",()->shareMeeting(id));
+            if(Server.configured())settingRow(phones,"Combine using a code","",()->meetingCodeDialog(id));
         }
         if(!lines.isEmpty())addButton(body,button("Share as text",false,()->shareMemory(id)));
         addButton(body,button("Delete conversation",false,()->new AlertDialog.Builder(this).setTitle("Delete this conversation?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{if(pending!=null&&pending.memoryId==id)discardPending();if(refining&&refinementSource==id)cancelRefine=true;if(refinedCopy==id)refinedCopy=0;store.deleteMemory(id);render();}).show()));
