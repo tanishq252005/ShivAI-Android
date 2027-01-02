@@ -21,6 +21,15 @@ final class BackupFile {
         final long seconds;final int segment;final boolean edited;final String text,name,candidate,kind,key,original,review;
         Line(long s,int g,boolean e,String text,String name,String candidate,String kind,String key,String original,String review){seconds=s;segment=g;edited=e;this.text=text;this.name=name;this.candidate=candidate;this.kind=kind;this.key=key;this.original=original;this.review=review;}
     }
+    /** Identifies a conversation by its start time, language and exact words, so a restore
+     * skips only true copies (two different talks with the same time and line count are both kept). */
+    static String fingerprint(long date,String language,List<String> texts){
+        try{java.security.MessageDigest d=java.security.MessageDigest.getInstance("SHA-256");
+            d.update((date+"\u0000"+language+"\u0000"+texts.size()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            for(String t:texts){d.update((byte)0);d.update((t==null?"":t).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+            StringBuilder b=new StringBuilder();for(byte x:d.digest())b.append(String.format("%02x",x));return b.toString();
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
     static final class Memory {
         final long date;final String language,engine,state;final List<Line> lines;
         Memory(long d,String l,String e,String s,List<Line> rows){date=d;language=l;engine=e;state=s;lines=rows;}

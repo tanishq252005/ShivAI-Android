@@ -216,6 +216,23 @@ public final class PreviewSmoke extends Instrumentation {
             try(Cursor c=db.rawQuery("SELECT state FROM memories",null)){require(c.moveToFirst()&&"complete".equals(c.getString(0)),"old memory preserved");}
         }
     }
+    /** Back up, wipe everything, restore, and restore again: nothing lost, nothing doubled. */
+    private void checkBackupWipeRestore(Store store)throws Exception{
+        store.save("en-in","vosk",Arrays.asList(new Store.Line(0,0,"Backup fixture one","Unknown speaker",null,null),new Store.Line(0,4,"Backup fixture two","Riya",null,null)));
+        store.save("en-in","vosk",Arrays.asList(new Store.Line(0,0,"Different words here","Unknown speaker",null,null),new Store.Line(0,4,"Also different","Unknown speaker",null,null)));
+        double[] v=new double[512];v[3]=1;long person=store.savePerson("Backup person",v);
+        store.saveEncounter("EVTFIXT1",1,2,1000,2000,"uid-fixture","Met person","Founder","Acme");
+        byte[] sealed=BackupFile.seal(store.backup(person),"correct horse battery".toCharArray());
+        store.wipeAll();
+        require(store.memories("").isEmpty()&&store.people().isEmpty()&&store.encounters("").isEmpty(),"delete all leaves no conversations, voices or event history");
+        long[] added=store.restore(BackupFile.open(BackupFile.read(new java.io.ByteArrayInputStream(sealed)),"correct horse battery".toCharArray()));
+        require(added[0]==1&&added[1]==2,"restore brings back both conversations and the voice profile");
+        require(store.memories("Backup fixture").size()==1&&store.memories("Also different").size()==1,"restored words are searchable");
+        long[] again=store.restore(BackupFile.open(BackupFile.read(new java.io.ByteArrayInputStream(sealed)),"correct horse battery".toCharArray()));
+        require(again[0]==0&&again[1]==0,"restoring the same backup twice adds nothing");
+        store.wipeAll();
+        Log.i("ShivAiSmoke","Backup, wipe and restore verified");
+    }
     @Override public void onStart() {
         if(online){Bundle r=new Bundle();OnlineFlow f=new OnlineFlow(this);boolean pass=f.runAll();r.putString("stream",f.verdict()+"\n");finish(pass?0:1,r);return;}
         Bundle result = new Bundle();
@@ -225,6 +242,7 @@ public final class PreviewSmoke extends Instrumentation {
             checkCaptureKeepsScreenOn(ctx);
             try (Store store = new Store(ctx)) {
                 checkMigration(store);
+                checkBackupWipeRestore(store);
                 long memory = store.save("en-in", "vosk", Arrays.asList(
                     new Store.Line(0, 0, "We will meet Monday", "Unknown speaker", "Riya", "high"),
                     new Store.Line(0, 3, "Send the report", "Unknown speaker", "Riya", "high")));

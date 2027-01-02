@@ -61,7 +61,7 @@ final class Store extends SQLiteOpenHelper {
      * All or nothing. @return people added, conversations added, new owner profile id */
     synchronized long[] restore(BackupFile.Data data){
         List<Person> present=people();Set<String> have=new HashSet<>();
-        for(Memory m:memories(""))have.add(m.date+"|"+m.language+"|"+m.count);
+        for(Memory m:memories("")){List<String> t=new ArrayList<>();for(Line l:lines(m.id))t.add(l.text);have.add(BackupFile.fingerprint(m.date,m.language,t));}
         Map<String,String> keys=new HashMap<>();long addedPeople=0,addedMemories=0,owner=0;
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try{
@@ -81,7 +81,8 @@ final class Store extends SQLiteOpenHelper {
                 keys.put("person:"+p.id,"person:"+id);if(p.id==data.owner&&data.owner!=0)owner=id;
             }
             for(BackupFile.Memory m:data.memories){
-                if(!have.add(m.date+"|"+m.language+"|"+m.lines.size()))continue;
+                List<String> texts=new ArrayList<>();for(BackupFile.Line l:m.lines)texts.add(l.text);
+                if(!have.add(BackupFile.fingerprint(m.date,m.language,texts)))continue;
                 ContentValues v=new ContentValues();v.put("date",m.date);v.put("language",m.language);v.put("engine",m.engine);v.put("state",m.state);
                 long id=db.insertOrThrow("memories",null,v);addedMemories++;
                 for(BackupFile.Line l:m.lines){
