@@ -11,7 +11,9 @@ ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 REQUIRED = ("en-in.zip", "hi-in.zip", "silero_vad.onnx",
             "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "indic-hi.int8.onnx", "indic-hi-tokens.txt",
             "shruti-preprocess.onnx", "shruti-encode.onnx", "shruti-uncached-decode.onnx", "shruti-cached-decode.onnx", "shruti-tokens.txt",
-            "parakeet-encoder.int8.onnx", "parakeet-decoder.int8.onnx", "parakeet-joiner.int8.onnx", "parakeet-tokens.txt")
+            "parakeet-encoder.int8.onnx", "parakeet-decoder.int8.onnx", "parakeet-joiner.int8.onnx", "parakeet-tokens.txt",
+            # Name listening (hotword boosting) for the English model: a word list and an empty hotword file.
+            "parakeet-bpe.vocab", "parakeet-hotwords.txt")
 
 def digest(stream):
     sha = hashlib.sha256()
